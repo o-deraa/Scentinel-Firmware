@@ -1,0 +1,71 @@
+{
+  "protocol_version": 2,
+  "device_id": "scentinel-sim",
+  "boot_id": "sim-boot-001",
+  "seq": 1,
+  "uptime_ms": 1000,
+  "hardware_profile": "enose-v1-ref",
+  "source": "synthetic",
+  "readings": {
+    "mq2_mv": 1245,
+    "mq5_mv": 862,
+    "mq7_mv": 425,
+    "mq8_mv": 546,
+    "temperature_c": null,
+    "humidity_rh": null
+  },
+  "quality": {
+    "mq2_mv": {
+      "status": "ok",
+      "age_ms": 0,
+      "raw": 6638
+    },
+    "mq5_mv": {
+      "status": "ok",
+      "age_ms": 0,
+      "raw": 4597
+    },
+    "mq7_mv": {
+      "status": "ok",
+      "age_ms": 0,
+      "raw": 2267
+    },
+    "mq8_mv": {
+      "status": "ok",
+      "age_ms": 0,
+      "raw": 2912
+    },
+    "temperature_c": {
+      "status": "unverified",
+      "age_ms": null,
+      "raw": null
+    },
+    "humidity_rh": {
+      "status": "unverified",
+      "age_ms": null,
+      "raw": null
+    }
+  },
+  "adc": {
+    "model": "ads1115",
+    "gain": "twothirds",
+    "fsr_mv": 6144,
+    "data_rate_sps": 860,
+    "averaging": 4,
+    "vdd_mv": null,
+    "raw_channels": {
+      "adc1": {
+        "a0": 6638,
+        "a1": 2267,
+        "a2": 2912,
+        "a3": 4597
+      },
+      "adc2": {
+        "a0": null,
+        "a1": null,
+        "a2": null,
+        "a3": null
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+.venv/
+node_modules/
+dist/
+.pio/
+.vscode/.browse.c_cpp.db*
+*.sqlite*
+*.db
+*.joblib
+*.pkl
+local-data/
+*.key
+
+# local reference documents (journal, proposal, datasheets) - not redistributed
+references/*.pdf
+references/*.PDF
+
+# firmware/build artifacts
+secrets.h
+*.bin
+*.elf
+*.map
+
+# datasets, trained models
+models/
+datasets/
+*.csv.gz
+
+# test/build caches
+.pytest_cache/
+.vite/
+
+# firmware credentials (never commit)
+include/scentinel_secrets.h

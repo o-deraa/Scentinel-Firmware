@@ -1,0 +1,638 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Scentinel telemetry v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol_version",
+    "device_id",
+    "boot_id",
+    "seq",
+    "uptime_ms",
+    "hardware_profile",
+    "source",
+    "readings",
+    "quality"
+  ],
+  "properties": {
+    "protocol_version": {
+      "const": 2
+    },
+    "device_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "boot_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "uptime_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "hardware_profile": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "enum": [
+        "physical",
+        "synthetic"
+      ]
+    },
+    "readings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mq2_mv",
+        "mq5_mv",
+        "mq7_mv",
+        "mq8_mv",
+        "temperature_c",
+        "humidity_rh"
+      ],
+      "properties": {
+        "mq2_mv": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mq5_mv": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mq7_mv": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mq8_mv": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "temperature_c": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "humidity_rh": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "required": [
+        "mq2_mv",
+        "mq5_mv",
+        "mq7_mv",
+        "mq8_mv",
+        "temperature_c",
+        "humidity_rh"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mq2_mv": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "age_ms"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "warming_up",
+                "missing",
+                "invalid",
+                "unverified"
+              ]
+            },
+            "age_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "raw": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "unmodified ADC code the mV value was derived from"
+            }
+          }
+        },
+        "mq5_mv": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "age_ms"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "warming_up",
+                "missing",
+                "invalid",
+                "unverified"
+              ]
+            },
+            "age_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "raw": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "unmodified ADC code the mV value was derived from"
+            }
+          }
+        },
+        "mq7_mv": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "age_ms"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "warming_up",
+                "missing",
+                "invalid",
+                "unverified"
+              ]
+            },
+            "age_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "raw": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "unmodified ADC code the mV value was derived from"
+            }
+          }
+        },
+        "mq8_mv": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "age_ms"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "warming_up",
+                "missing",
+                "invalid",
+                "unverified"
+              ]
+            },
+            "age_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "raw": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "unmodified ADC code the mV value was derived from"
+            }
+          }
+        },
+        "temperature_c": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "age_ms"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "warming_up",
+                "missing",
+                "invalid",
+                "unverified"
+              ]
+            },
+            "age_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "raw": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "unmodified ADC code the mV value was derived from"
+            }
+          }
+        },
+        "humidity_rh": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "age_ms"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "warming_up",
+                "missing",
+                "invalid",
+                "unverified"
+              ]
+            },
+            "age_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "raw": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "unmodified ADC code the mV value was derived from"
+            }
+          }
+        }
+      }
+    },
+    "adc": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "ADC configuration that produced the mV values. Optional: absent on older payloads.",
+      "properties": {
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gain": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fsr_mv": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "data_rate_sps": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "averaging": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "vdd_mv": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "measured ADC supply; null means the input limit is unverified"
+        },
+        "raw_channels": {
+          "type": "object",
+          "description": "Raw ADC codes for every physical channel, mapped or not. Diagnostics only; never a model feature.",
+          "additionalProperties": false,
+          "properties": {
+            "adc1": {
+              "$ref": "#/$defs/RawQuad"
+            },
+            "adc2": {
+              "$ref": "#/$defs/RawQuad"
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "quality": {
+            "properties": {
+              "mq2_mv": {
+                "properties": {
+                  "status": {
+                    "const": "ok"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "readings": {
+            "properties": {
+              "mq2_mv": {
+                "type": "number"
+              }
+            }
+          },
+          "quality": {
+            "properties": {
+              "mq2_mv": {
+                "properties": {
+                  "age_ms": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "quality": {
+            "properties": {
+              "mq5_mv": {
+                "properties": {
+                  "status": {
+                    "const": "ok"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "readings": {
+            "properties": {
+              "mq5_mv": {
+                "type": "number"
+              }
+            }
+          },
+          "quality": {
+            "properties": {
+              "mq5_mv": {
+                "properties": {
+                  "age_ms": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "quality": {
+            "properties": {
+              "mq7_mv": {
+                "properties": {
+                  "status": {
+                    "const": "ok"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "readings": {
+            "properties": {
+              "mq7_mv": {
+                "type": "number"
+              }
+            }
+          },
+          "quality": {
+            "properties": {
+              "mq7_mv": {
+                "properties": {
+                  "age_ms": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "quality": {
+            "properties": {
+              "mq8_mv": {
+                "properties": {
+                  "status": {
+                    "const": "ok"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "readings": {
+            "properties": {
+              "mq8_mv": {
+                "type": "number"
+              }
+            }
+          },
+          "quality": {
+            "properties": {
+              "mq8_mv": {
+                "properties": {
+                  "age_ms": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "quality": {
+            "properties": {
+              "temperature_c": {
+                "properties": {
+                  "status": {
+                    "const": "ok"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "readings": {
+            "properties": {
+              "temperature_c": {
+                "type": "number"
+              }
+            }
+          },
+          "quality": {
+            "properties": {
+              "temperature_c": {
+                "properties": {
+                  "age_ms": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "quality": {
+            "properties": {
+              "humidity_rh": {
+                "properties": {
+                  "status": {
+                    "const": "ok"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "readings": {
+            "properties": {
+              "humidity_rh": {
+                "type": "number"
+              }
+            }
+          },
+          "quality": {
+            "properties": {
+              "humidity_rh": {
+                "properties": {
+                  "age_ms": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "RawQuad": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "a0": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "a1": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "a2": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "a3": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "profile_id": "enose-v1-ref",
+  "schema_version": 2,
+  "verified": false,
+  "notes": "Values marked reference_derived come from a sibling project (RoNose) using the same PCB; they are not measured on this device. sensors.mq7 is proposed. null/unconfigured means unknown. Run tools/gen_profile.py after every edit.",
+  "board": {
+    "model": "esp32-c3-supermini",
+    "usb_cdc_on_boot": true,
+    "source": "reference_derived"
+  },
+  "power": {
+    "input_connector": "J1",
+    "voltage_v": 5,
+    "source": "reference_derived"
+  },
+  "i2c": {
+    "sda_gpio": 6,
+    "scl_gpio": 7,
+    "clock_hz": 100000,
+    "level_shifter": "Q1/Q2",
+    "source": "reference_derived"
+  },
+  "adc": {
+    "model": "ads1115",
+    "gain": "twothirds",
+    "fsr_mv": 6144,
+    "data_rate_sps": 860,
+    "averaging": 4,
+    "vdd_mv": null,
+    "source": "reference_derived",
+    "devices": [
+      {
+        "name": "adc1",
+        "address": 72,
+        "source": "reference_derived"
+      },
+      {
+        "name": "adc2",
+        "address": 73,
+        "source": "reference_derived"
+      }
+    ]
+  },
+  "sensors": {
+    "mq2": {
+      "enabled": true,
+      "socket": null,
+      "adc_address": 72,
+      "adc_channel": 0,
+      "source": "reference_derived"
+    },
+    "mq5": {
+      "enabled": true,
+      "socket": null,
+      "adc_address": 72,
+      "adc_channel": 3,
+      "source": "reference_derived"
+    },
+    "mq7": {
+      "enabled": true,
+      "socket": null,
+      "adc_address": 72,
+      "adc_channel": 1,
+      "source": "proposed"
+    },
+    "mq8": {
+      "enabled": true,
+      "socket": null,
+      "adc_address": 72,
+      "adc_channel": 2,
+      "source": "reference_derived"
+    },
+    "mq135": {
+      "enabled": false,
+      "socket": null,
+      "adc_address": null,
+      "adc_channel": null,
+      "source": "unconfigured"
+    },
+    "mq138": {
+      "enabled": false,
+      "socket": null,
+      "adc_address": null,
+      "adc_channel": null,
+      "source": "unconfigured"
+    }
+  },
+  "dht11": {
+    "enabled": false,
+    "gpio": null,
+    "source": "unconfigured"
+  },
+  "led": {
+    "gpio": 8,
+    "active_level": "low",
+    "source": "reference_derived"
+  },
+  "actuators": {
+    "pump": {
+      "enabled": true,
+      "gpio": 10,
+      "driver": "Q3",
+      "active_level": "high",
+      "contacts": "J3 COM/NO",
+      "purpose": "pump_candidate",
+      "purpose_verified": false,
+      "source": "reference_derived"
+    },
+    "alarm": {
+      "enabled": false,
+      "gpio": null,
+      "active_level": null,
+      "purpose": "buzzer",
+      "purpose_verified": false,
+      "source": "unconfigured"
+    }
+  },
+  "net": {
+    "enabled": true,
+    "transport": "http",
+    "backend_base_url": "http://127.0.0.1:8010",
+    "device_id": "scentinel-01",
+    "heartbeat_ms": 30000,
+    "timeout_ms": 5000,
+    "buffer_samples": 6,
+    "source": "proposed",
+    "note": "Wi-Fi SSID/password, backend URL override and device key live in include/scentinel_secrets.h (gitignored), never in this file."
+  }
+}

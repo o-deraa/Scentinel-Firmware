@@ -1,0 +1,456 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Scentinel hardware profile",
+  "description": "Single description of the device wiring, shared by firmware and dashboard. Every block carries a source: physically_verified (measured on this unit), reference_derived (from a sibling project using the same PCB), proposed (a plan, not confirmed), unconfigured (unknown or absent). null keeps a module disabled.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profile_id",
+    "schema_version",
+    "verified",
+    "board",
+    "power",
+    "i2c",
+    "adc",
+    "sensors",
+    "dht11",
+    "led",
+    "actuators"
+  ],
+  "properties": {
+    "profile_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "schema_version": {
+      "const": 2
+    },
+    "verified": {
+      "type": "boolean"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "usb_cdc_on_boot",
+        "source"
+      ],
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "usb_cdc_on_boot": {
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        }
+      }
+    },
+    "power": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_connector",
+        "voltage_v",
+        "source"
+      ],
+      "properties": {
+        "input_connector": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "voltage_v": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 24
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        }
+      }
+    },
+    "i2c": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sda_gpio",
+        "scl_gpio",
+        "clock_hz",
+        "source"
+      ],
+      "properties": {
+        "sda_gpio": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 21
+        },
+        "scl_gpio": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 21
+        },
+        "clock_hz": {
+          "type": "integer",
+          "minimum": 10000,
+          "maximum": 400000
+        },
+        "level_shifter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        }
+      }
+    },
+    "adc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "gain",
+        "data_rate_sps",
+        "averaging",
+        "source",
+        "devices"
+      ],
+      "properties": {
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gain": {
+          "enum": [
+            "twothirds",
+            "one",
+            "two",
+            "four",
+            "eight",
+            "sixteen",
+            null
+          ],
+          "description": "Adafruit_ADS1X15 gain name; twothirds = FSR +/-6.144 V"
+        },
+        "data_rate_sps": {
+          "enum": [
+            8,
+            16,
+            32,
+            64,
+            128,
+            250,
+            475,
+            860,
+            null
+          ]
+        },
+        "averaging": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "vdd_mv": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 2000,
+          "maximum": 5500,
+          "description": "Measured ADC supply. Separate from gain: the gain sets the code scaling, the supply sets the input limit."
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "devices": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "address",
+              "source"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^adc[1-4]$"
+              },
+              "address": {
+                "type": "integer",
+                "minimum": 72,
+                "maximum": 75
+              },
+              "source": {
+                "$ref": "#/$defs/Source"
+              }
+            }
+          }
+        },
+        "fsr_mv": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 6144,
+          "description": "full-scale range implied by the gain; scaling only, never the input limit"
+        }
+      }
+    },
+    "sensors": {
+      "type": "object",
+      "minProperties": 4,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "socket",
+          "adc_address",
+          "adc_channel",
+          "source"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "socket": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ]
+          },
+          "adc_address": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 72,
+            "maximum": 75
+          },
+          "adc_channel": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 3
+          },
+          "source": {
+            "$ref": "#/$defs/Source"
+          }
+        }
+      }
+    },
+    "dht11": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "gpio",
+        "source"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "gpio": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 21
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        }
+      }
+    },
+    "led": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gpio",
+        "active_level",
+        "source"
+      ],
+      "properties": {
+        "gpio": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 21
+        },
+        "active_level": {
+          "enum": [
+            "low",
+            "high",
+            null
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        }
+      }
+    },
+    "actuators": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pump",
+        "alarm"
+      ],
+      "properties": {
+        "pump": {
+          "$ref": "#/$defs/Actuator"
+        },
+        "alarm": {
+          "$ref": "#/$defs/Actuator"
+        }
+      }
+    },
+    "net": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "transport",
+        "backend_base_url",
+        "device_id",
+        "source"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "transport": {
+          "enum": [
+            "http",
+            "https"
+          ]
+        },
+        "backend_base_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "device_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "heartbeat_ms": {
+          "type": "integer",
+          "minimum": 5000,
+          "maximum": 600000
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 60000
+        },
+        "buffer_samples": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "Source": {
+      "enum": [
+        "physically_verified",
+        "reference_derived",
+        "proposed",
+        "unconfigured"
+      ]
+    },
+    "Actuator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "gpio",
+        "active_level",
+        "purpose_verified",
+        "source"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "gpio": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 21
+        },
+        "driver": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "active_level": {
+          "enum": [
+            "low",
+            "high",
+            null
+          ]
+        },
+        "contacts": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "purpose_verified": {
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        }
+      }
+    }
+  }
+}

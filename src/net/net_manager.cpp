@@ -1,0 +1,280 @@
+#include "net_manager.h"
+
+#include <Arduino.h>
+#include <HTTPClient.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+
+#include <string.h>
+
+#include "scentinel_profile.h"
+
+#if __has_include("scentinel_secrets.h")
+#include "scentinel_secrets.h"
+#define SCENTINEL_HAVE_SECRETS 1
+#else
+#define SCENTINEL_HAVE_SECRETS 0
+#endif
+
+namespace {
+
+SampleBuffer g_buffer(SCENTINEL_NET_BUFFER_SAMPLES);
+RetryPolicy g_retry{1000, 60000, 0};
+NetStatus g_status;
+uint32_t g_next_attempt_ms = 0;
+uint32_t g_next_heartbeat_ms = 0;
+bool g_started = false;
+
+const char* backend_base() {
+#if SCENTINEL_HAVE_SECRETS
+  return SCENTINEL_BACKEND_URL;
+#else
+  return SCENTINEL_NET_BACKEND_BASE_URL;
+#endif
+}
+
+const char* device_key() {
+#if SCENTINEL_HAVE_SECRETS
+  return SCENTINEL_DEVICE_KEY;
+#else
+  return "";  // no key, no transmission; heartbeats may still work
+#endif
+}
+
+const char* device_id() {
+#if SCENTINEL_HAVE_SECRETS
+  return SCENTINEL_DEVICE_ID;
+#else
+  return SCENTINEL_NET_DEVICE_ID;
+#endif
+}
+
+bool url_is_https(const char* url) {
+  return url != nullptr && strncmp(url, "https://", 8) == 0;
+}
+
+[[maybe_unused]] bool tls_ca_looks_real() {
+#if SCENTINEL_HAVE_SECRETS
+  return strstr(SCENTINEL_TLS_CA_PEM, "REPLACE_WITH_CA_PEM") == nullptr;
+#else
+  return false;
+#endif
+}
+
+// One POST of a buffered payload. Returns the classified outcome.
+HttpOutcome post_payload(const char* json, uint16_t length, bool buffered) {
+  char url[192];
+  const int n = snprintf(url, sizeof(url), "%s/api/v1/devices/%s/telemetry",
+                         backend_base(), device_id());
+  if (n <= 0 || static_cast<size_t>(n) >= sizeof(url)) {
+    g_status.detail = "url_too_long";
+    return HttpOutcome::NetworkError;
+  }
+
+  HTTPClient http;
+  http.setTimeout(SCENTINEL_NET_TIMEOUT_MS);
+  http.setConnectTimeout(SCENTINEL_NET_TIMEOUT_MS);
+
+  bool begun = false;
+  if (url_is_https(url)) {
+    if (!g_status.tls_ready) {
+      g_status.detail = "tls_ca_missing";
+      return HttpOutcome::NetworkError;  // never setInsecure()
+    }
+    static WiFiClientSecure client;
+    begun = http.begin(client, url);
+  } else {
+    static WiFiClient client;
+    begun = http.begin(client, url);
+  }
+  if (!begun) {
+    g_status.detail = "http_begin_failed";
+    return HttpOutcome::NetworkError;
+  }
+
+  http.addHeader("Content-Type", "application/json");
+  const char* key = device_key();
+  if (key == nullptr || key[0] == 0) {
+    g_status.detail = "device_key_missing";
+    http.end();
+    return HttpOutcome::Unauthorized;  // never send an unauthenticated sample
+  }
+  http.addHeader("X-Device-Key", key);
+  if (buffered) http.addHeader("X-Scentinel-Buffered", "1");
+
+  const int status = http.POST(reinterpret_cast<uint8_t*>(const_cast<char*>(json)),
+                               static_cast<size_t>(length));
+  String body;
+  if (status > 0) body = http.getString();
+  http.end();
+
+  return classify_http(status, body.c_str());
+}
+
+bool heartbeat() {
+  char url[192];
+  const int n = snprintf(url, sizeof(url), "%s/api/v1/health", backend_base());
+  if (n <= 0 || static_cast<size_t>(n) >= sizeof(url)) return false;
+  HTTPClient http;
+  http.setTimeout(SCENTINEL_NET_TIMEOUT_MS);
+  http.setConnectTimeout(SCENTINEL_NET_TIMEOUT_MS);
+  bool begun = false;
+  if (url_is_https(url)) {
+    static WiFiClientSecure client;
+    if (!g_status.tls_ready) return false;
+    begun = http.begin(client, url);
+  } else {
+    static WiFiClient client;
+    begun = http.begin(client, url);
+  }
+  if (!begun) return false;
+  const int status = http.GET();
+  http.end();
+  return status == 200;
+}
+
+void apply_outcome(HttpOutcome outcome, uint32_t now_ms, bool* delivered) {
+  g_status.last_outcome = outcome;
+  *delivered = false;
+  switch (outcome) {
+    case HttpOutcome::Accepted:
+    case HttpOutcome::Duplicate:  // backend already had it: idempotent success
+      g_status.backend_reachable = true;
+      g_status.last_ok_ms = now_ms;
+      g_status.sent++;
+      retry_on_success(g_retry);
+      g_status.detail = http_outcome_name(outcome);
+      *delivered = true;
+      break;
+    case HttpOutcome::Unauthorized:
+      g_status.failures++;
+      g_status.last_error_ms = now_ms;
+      g_status.detail = "device_key_rejected";
+      retry_on_failure(g_retry);  // keep retrying slowly; key may be fixed
+      break;
+    case HttpOutcome::Conflict:
+    case HttpOutcome::Rejected:
+      // A rejected payload will never become valid by retrying.
+      g_status.failures++;
+      g_status.last_error_ms = now_ms;
+      g_status.detail = http_outcome_name(outcome);
+      retry_on_success(g_retry);
+      *delivered = true;  // drop it, but count the failure
+      break;
+    case HttpOutcome::Malformed:
+    case HttpOutcome::ServerError:
+    case HttpOutcome::NetworkError:
+    default:
+      g_status.failures++;
+      g_status.last_error_ms = now_ms;
+      g_status.backend_reachable = false;
+      g_status.detail = http_outcome_name(outcome);
+      retry_on_failure(g_retry);
+      break;
+  }
+  g_status.backoff_ms = retry_delay_ms(g_retry);
+}
+
+}  // namespace
+
+bool net_begin() {
+#if !SCENTINEL_NET_ENABLED
+  g_status.detail = "net_disabled_in_profile";
+  return false;
+#elif !SCENTINEL_HAVE_SECRETS
+  g_status.detail = "no_secrets_header";
+  return false;
+#else
+  g_status.tls_ready = !url_is_https(backend_base()) || tls_ca_looks_real();
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(SCENTINEL_WIFI_SSID, SCENTINEL_WIFI_PASSWORD);
+  g_status.detail = "wifi_connecting";
+  g_started = true;
+  g_next_heartbeat_ms = millis() + SCENTINEL_NET_HEARTBEAT_MS;
+  return true;
+#endif
+}
+
+void net_loop(uint32_t now_ms) {
+  if (!g_started) return;
+  g_status.wifi_connected = WiFi.status() == WL_CONNECTED;
+
+  if (!g_status.wifi_connected) {
+    if (static_cast<int32_t>(now_ms - g_next_attempt_ms) >= 0) {
+      WiFi.reconnect();
+      retry_on_failure(g_retry);
+      g_status.backoff_ms = retry_delay_ms(g_retry);
+      g_next_attempt_ms = now_ms + g_status.backoff_ms;
+      g_status.detail = "wifi_reconnecting";
+    }
+    return;
+  }
+
+  if (!g_status.backend_reachable &&
+      static_cast<int32_t>(now_ms - g_next_attempt_ms) < 0) {
+    return;  // still in backoff
+  }
+
+  const BufferedSample* next = g_buffer.peek();
+  if (next != nullptr) {
+    bool delivered = false;
+    const HttpOutcome outcome = post_payload(next->json, next->length,
+                                             /*buffered=*/next->attempts > 0);
+    apply_outcome(outcome, now_ms, &delivered);
+    if (delivered) {
+      g_buffer.pop();
+    } else {
+      g_next_attempt_ms = now_ms + g_status.backoff_ms;
+      return;
+    }
+  }
+
+  if (static_cast<int32_t>(now_ms - g_next_heartbeat_ms) >= 0) {
+    g_next_heartbeat_ms = now_ms + SCENTINEL_NET_HEARTBEAT_MS;
+    g_status.backend_reachable = heartbeat();
+    if (g_status.backend_reachable) {
+      g_status.last_ok_ms = now_ms;
+      g_status.detail = "heartbeat_ok";
+    } else {
+      g_status.detail = "heartbeat_failed";
+    }
+  }
+}
+
+bool net_online() { return g_status.wifi_connected && g_status.backend_reachable; }
+
+const char* net_device_id() { return device_id(); }
+
+bool net_queue(const char* json, uint16_t length) {
+  if (!g_started) return false;
+  if (!g_buffer.push(json, length)) return false;
+  g_status.dropped += (g_buffer.count() == g_buffer.capacity()) ? 1 : 0;
+  return true;
+}
+
+NetStatus net_status() { return g_status; }
+
+void net_print_status() {
+  Serial.print(F("net: wifi="));
+  Serial.print(g_status.wifi_connected ? F("up") : F("down"));
+  Serial.print(F(" backend="));
+  Serial.print(g_status.backend_reachable ? F("up") : F("down"));
+  Serial.print(F(" tls="));
+  Serial.print(g_status.tls_ready ? F("ok") : F("unverified"));
+  Serial.print(F(" buffered="));
+  Serial.print(g_buffer.count());
+  Serial.print('/');
+  Serial.print(g_buffer.capacity());
+  Serial.print(F(" sent="));
+  Serial.print(g_status.sent);
+  Serial.print(F(" fail="));
+  Serial.print(g_status.failures);
+  Serial.print(F(" backoff_ms="));
+  Serial.print(g_status.backoff_ms);
+  Serial.print(F(" last="));
+  Serial.print(http_outcome_name(g_status.last_outcome));
+  Serial.print(F(" detail="));
+  Serial.println(g_status.detail);
+}

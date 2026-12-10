@@ -63,10 +63,10 @@
 // name, enabled, adc_address, adc_channel, source
 #define SCENTINEL_MQ_CHANNELS \
 { \
-  {"mq2", 1, 72, 0, "reference_derived"}, \
-  {"mq5", 1, 72, 3, "reference_derived"}, \
+  {"mq2", 1, 72, 0, "proposed"}, \
+  {"mq5", 1, 72, 3, "proposed"}, \
   {"mq7", 1, 72, 1, "proposed"}, \
-  {"mq8", 1, 72, 2, "reference_derived"}, \
+  {"mq8", 1, 72, 2, "proposed"}, \
   {"mq135", 0, -1, -1, "unconfigured"}, \
   {"mq138", 0, -1, -1, "unconfigured"}, \
 }

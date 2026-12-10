@@ -261,6 +261,12 @@
           },
           "source": {
             "$ref": "#/$defs/Source"
+          },
+          "socket_source": {
+            "$ref": "#/$defs/SocketSource"
+          },
+          "reserved": {
+            "type": "boolean"
           }
         }
       }
@@ -389,6 +395,37 @@
           "type": "string"
         }
       }
+    },
+    "sockets": {
+      "type": "object",
+      "description": "Physical socket layout confirmed by the project owner. A value of 'reserved' means an unpopulated socket kept for expansion, not a missing sensor.",
+      "properties": {
+        "S1": {
+          "type": "string"
+        },
+        "S2": {
+          "type": "string"
+        },
+        "S3": {
+          "type": "string"
+        },
+        "S4": {
+          "type": "string"
+        },
+        "S5": {
+          "type": "string"
+        },
+        "S6": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/SocketSource"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {
@@ -451,6 +488,16 @@
           "$ref": "#/$defs/Source"
         }
       }
+    },
+    "SocketSource": {
+      "description": "Evidence level for the physical socket assignment, separate from the ADC mapping evidence.",
+      "enum": [
+        "physically_verified",
+        "owner_confirmed",
+        "reference_derived",
+        "proposed",
+        "unconfigured"
+      ]
     }
   }
 }

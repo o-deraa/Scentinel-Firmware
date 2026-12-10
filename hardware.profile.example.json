@@ -2,7 +2,7 @@
   "profile_id": "enose-v1-ref",
   "schema_version": 2,
   "verified": false,
-  "notes": "Values marked reference_derived come from a sibling project (RoNose) using the same PCB; they are not measured on this device. sensors.mq7 is proposed. null/unconfigured means unknown. Run tools/gen_profile.py after every edit.",
+  "notes": "Socket layout confirmed by the project owner: S1=Mq-2, S2=MQ-5, S3=MQ-7, S4=MQ-8, S5/S6 reserved and unpopulated. Socket-to-ADC-channel mapping is still proposed: the reference values came from a sibling board, and the sockets are not assumed to follow ADC channel order. DHT11 GPIO is unconfigured. null means unknown; run tools/gen_profile.py after every edit.",
   "board": {
     "model": "esp32-c3-supermini",
     "usb_cdc_on_boot": true,
@@ -44,45 +44,57 @@
   "sensors": {
     "mq2": {
       "enabled": true,
-      "socket": null,
+      "socket": "S1",
       "adc_address": 72,
       "adc_channel": 0,
-      "source": "reference_derived"
+      "source": "proposed",
+      "socket_source": "owner_confirmed",
+      "reserved": false
     },
     "mq5": {
       "enabled": true,
-      "socket": null,
+      "socket": "S2",
       "adc_address": 72,
       "adc_channel": 3,
-      "source": "reference_derived"
+      "source": "proposed",
+      "socket_source": "owner_confirmed",
+      "reserved": false
     },
     "mq7": {
       "enabled": true,
-      "socket": null,
+      "socket": "S3",
       "adc_address": 72,
       "adc_channel": 1,
-      "source": "proposed"
+      "source": "proposed",
+      "socket_source": "owner_confirmed",
+      "reserved": false
     },
     "mq8": {
       "enabled": true,
-      "socket": null,
+      "socket": "S4",
       "adc_address": 72,
       "adc_channel": 2,
-      "source": "reference_derived"
+      "source": "proposed",
+      "socket_source": "owner_confirmed",
+      "reserved": false
     },
     "mq135": {
       "enabled": false,
-      "socket": null,
+      "socket": "S5",
       "adc_address": null,
       "adc_channel": null,
-      "source": "unconfigured"
+      "source": "unconfigured",
+      "socket_source": "owner_confirmed",
+      "reserved": true
     },
     "mq138": {
       "enabled": false,
-      "socket": null,
+      "socket": "S6",
       "adc_address": null,
       "adc_channel": null,
-      "source": "unconfigured"
+      "source": "unconfigured",
+      "socket_source": "owner_confirmed",
+      "reserved": true
     }
   },
   "dht11": {
@@ -125,5 +137,15 @@
     "buffer_samples": 6,
     "source": "proposed",
     "note": "Wi-Fi SSID/password, backend URL override and device key live in include/scentinel_secrets.h (gitignored), never in this file."
+  },
+  "sockets": {
+    "source": "owner_confirmed",
+    "note": "Final physical placement confirmed by the project owner. S5/S6 are reserved and unpopulated. Socket -> ADC channel is NOT verified.",
+    "S1": "mq2",
+    "S2": "mq5",
+    "S3": "mq7",
+    "S4": "mq8",
+    "S5": "reserved",
+    "S6": "reserved"
   }
 }

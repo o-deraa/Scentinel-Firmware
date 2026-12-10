@@ -122,21 +122,28 @@ ID register. Confirm the part marking on the chip or by reading a known voltage.
 
 ## 5. Socket-to-channel mapping
 
-The mapping is `proposed`, not measured:
+Physical placement is confirmed by the owner: **S1=Mq-2, S2=MQ-5, S3=MQ-7,
+S4=MQ-8, S5/S6 reserved and empty.** The socket -> ADC channel mapping is still
+`proposed`. S1..S4 are **not** assumed to map to A0..A3 in order, and the earlier
+reference values came from a sibling board.
 
-| Sensor | ADC | Channel |
-|---|---|---|
-| MQ-2 | 0x48 | A0 |
-| MQ-7 | 0x48 | A1 |
-| MQ-8 | 0x48 | A2 |
-| MQ-5 | 0x48 | A3 |
+| Socket | Sensor | ADC | Channel | Level |
+|---|---|---|---|---|
+| S1 | MQ-2 | 0x48 | A0 | proposed |
+| S2 | MQ-5 | 0x48 | A3 | proposed |
+| S3 | MQ-7 | 0x48 | A1 | proposed |
+| S4 | MQ-8 | 0x48 | A2 | proposed |
+| S5 | reserved | - | - | unconfigured |
+| S6 | reserved | - | - | unconfigured |
 
 How to verify without inventing results:
-1. Know which socket you populated. The PCB silkscreen labels the sockets; a
-   photograph of the silkscreen is evidence, the reference mapping is not.
+1. The socket is known from the owner's confirmed layout; the channel it reaches
+   is not. Silkscreen photos and continuity are evidence, the reference table is
+   not.
 2. Note the ambient value of all four channels with the chamber open.
-3. Cover one sensor (or breathe on it) and watch which channel moves. If the
-   channel that moves is not the one the profile names, the mapping is wrong.
+3. Stimulate one socket at a time (breath at its inlet, or a safe source) and
+   watch which channel moves. The channel that moves is S1's channel, whatever
+   the table said.
 4. Write the observed mapping into the profile with `source: physically_verified`.
 
 Do not "fix" a mapping by editing only the firmware. The profile is the contract;

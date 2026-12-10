@@ -65,28 +65,47 @@ The reference firmware drives both ADCs, so both are supported here and both are
 probed and reported independently. The current sensor mapping still uses only
 0x48.
 
-## 4. Sensor channels
+## 4. Sensor sockets and channels
 
-| Sensor | ADC | Channel | Level | Evidence |
-|---|---|---|---|---|
-| MQ-2 | 0x48 | A0 | reference_derived | RoNose mapping |
-| MQ-7 | 0x48 | A1 | proposed | Scentinel replaces RoNose's MQ-9; not confirmed |
-| MQ-8 | 0x48 | A2 | reference_derived | RoNose mapping |
-| MQ-5 | 0x48 | A3 | reference_derived | RoNose mapping |
-| MQ-135 | - | - | unconfigured | socket unpopulated |
-| MQ-138 | - | - | unconfigured | socket unpopulated |
+**Physical socket layout - CONFIRMED by the project owner (2026-12):**
 
-Socket number -> sensor model is **unresolved**: the table above maps signals to
-channels, not cans to sockets. Fill this in during P1:
+| Socket | Fitted | Status |
+|---|---|---|
+| S1 | MQ-2 | populated |
+| S2 | MQ-5 | populated |
+| S3 | MQ-7 | populated |
+| S4 | MQ-8 | populated |
+| S5 | - | reserved, unpopulated (expansion) |
+| S6 | - | reserved, unpopulated (expansion) |
 
-| Socket | Sensor fitted | ADC / channel | Heater drive |
-|---|---|---|---|
-| S1 | ? | ? | ? |
-| S2 | ? | ? | ? |
-| S3 | ? | ? | ? |
-| S4 | ? | ? | ? |
-| S5 | empty | - | - |
-| S6 | empty | - | - |
+Four sensors exist today. S5/S6 are reserved, **not missing or faulty**: the
+firmware and dashboard must report them as unpopulated reservations, never as
+failures.
+
+**Socket -> ADC channel - NOT verified.** The earlier channel table came from a
+sibling board (RoNose) using the same PCB; it describes which ADC input each
+signal used there, not which socket is wired to which input here. Nothing
+guarantees S1..S4 map sequentially to A0..A3. All four mapping entries are
+therefore downgraded to `proposed`:
+
+| Socket | Sensor | ADC | Channel | Level | Evidence |
+|---|---|---|---|---|---|
+| S1 | MQ-2 | 0x48 | A0 | proposed | reference channel, socket placement unmeasured |
+| S2 | MQ-5 | 0x48 | A3 | proposed | reference channel, socket placement unmeasured |
+| S3 | MQ-7 | 0x48 | A1 | proposed | replaces RoNose MQ-9; not confirmed |
+| S4 | MQ-8 | 0x48 | A2 | proposed | reference channel, socket placement unmeasured |
+| S5 | reserved | - | - | unconfigured | unpopulated, reserved |
+| S6 | reserved | - | - | unconfigured | unpopulated, reserved |
+
+How to confirm, with one sensor at a time on the bench: note all four channel
+values with the chamber open, stimulate one sensor (breath or a safe source near
+its inlet), and see which channel moves. Write the observed socket -> channel
+pair into the profile with `source: physically_verified`. Until then, a model
+trained on the proposed mapping is a hypothesis, not a calibration.
+
+The profile carries `sockets` (owner-confirmed layout) and per-sensor
+`socket_source: owner_confirmed`, separate from the ADC `source`, so the two
+evidence levels can never be silently merged.
 
 ### MQ heater requirements (datasheet, part-level)
 

@@ -11,6 +11,16 @@ either repository.
 
 | Item | Value | Level | Evidence (instrument, date, operator) |
 |---|---|---|---|
+| Socket S1 | MQ-2 | owner_confirmed | project owner, 2026-12; fitted, not measured |
+| Socket S2 | MQ-5 | owner_confirmed | project owner, 2026-12 |
+| Socket S3 | MQ-7 | owner_confirmed | project owner, 2026-12 |
+| Socket S4 | MQ-8 | owner_confirmed | project owner, 2026-12 |
+| Socket S5 | reserved, empty | owner_confirmed | reservation for expansion, not a fault |
+| Socket S6 | reserved, empty | owner_confirmed | reservation for expansion, not a fault |
+| S1 -> ADC channel | proposed A0 | proposed | reference board only; not measured here |
+| S2 -> ADC channel | proposed A3 | proposed | reference board only; not measured here |
+| S3 -> ADC channel | proposed A1 | proposed | reference board only; not measured here |
+| S4 -> ADC channel | proposed A2 | proposed | reference board only; not measured here |
 | Board identity | ESP32-C3 SuperMini | reference_derived | RoNose baseline |
 | USB CDC on boot | enabled | reference_derived | build flag; no serial test yet |
 | SDA GPIO | 6 | reference_derived | continuity not measured |
@@ -74,3 +84,17 @@ the pipeline, not the wiring.
   missing channels report null rather than zero.
 - Claim readiness: the 180 s warm-up is labelled `warmup_provisional`; the
   reference firmware's 60 s is not accepted as evidence of sensor readiness.
+### Socket confirmation (new)
+
+Owner-confirmed placement, channels still unmeasured. Record:
+
+1. Photograph of the populated board showing which silkscreen socket holds which
+   sensor model; attach it to the evidence column above.
+2. Per socket, one stimulation test: with the chamber open, log all four mapped
+   channels, stimulate only that socket's inlet, and note which channel moves.
+3. Write the observed pair into `hardware.profile.example.json` with
+   `"source": "physically_verified"` and set `verified: true` only after all four
+   sockets are measured.
+4. S5/S6 stay `"reserved": true`, `enabled: false`; report them as unpopulated,
+   never as missing sensors.
+

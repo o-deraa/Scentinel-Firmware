@@ -6,7 +6,9 @@ Status: proposed foundation, hardware verification pending. This file is identic
 Research prototype for smoke-source classification and evaluation of false alarms, using SVM and IoT. Not a certified fire detector or substitute for independent fire protection.
 
 ## Architecture
-- Firmware: ESP32-C3 SuperMini, four MQ sensors (MQ-2, MQ-5, MQ-7, MQ-8), DHT11 temperature/humidity, external ADC suspected, relay purpose not verified. PlatformIO + Arduino C++.
+- Firmware: ESP32-C3 SuperMini, four MQ sensors on the E-NOSE 6 MQ V1.0 board, DHT11 temperature/humidity, external ADC, relay purpose not verified. PlatformIO + Arduino C++.
+- Physical socket placement (confirmed by the project owner): S1=Mq-2, S2=MQ-5, S3=MQ-7, S4=MQ-8; S5 and S6 are reserved and unpopulated for future expansion. Four sensors exist today; empty sockets are reservations, not faults.
+- Socket-to-ADC-channel mapping is NOT verified. The reference values came from a sibling board and are recorded as proposed; S1..S4 must not be assumed to follow ADC channel order. DHT11 GPIO is unconfigured.
 - Dashboard repository: FastAPI Python backend, scikit-learn, pandas/numpy, joblib, SQLAlchemy + SQLite, React/TypeScript/Vite/Tailwind/Recharts frontend.
 - Local Wi-Fi network: device posts telemetry to backend; response includes prediction status and optional explicitly authorized actuator command. Backend exposes REST and WebSocket to browser. Browser never communicates with hardware directly. No cloud or paid service required.
 - Serial diagnostics independent of Wi-Fi. Single device MVP. Shared protocol docs/schema versioned identically in both repos. No invented pin mapping, fabricated hardware observations, or production demo data.

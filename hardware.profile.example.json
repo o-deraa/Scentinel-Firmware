@@ -2,7 +2,7 @@
   "profile_id": "enose-v1-ref",
   "schema_version": 2,
   "verified": false,
-  "notes": "Socket layout confirmed by the project owner: S1=Mq-2, S2=MQ-5, S3=MQ-7, S4=MQ-8, S5/S6 reserved and unpopulated. Socket-to-ADC-channel mapping is still proposed: the reference values came from a sibling board, and the sockets are not assumed to follow ADC channel order. DHT11 GPIO is unconfigured. null means unknown; run tools/gen_profile.py after every edit.",
+  "notes": "Primary design reference: EasyEDA Infografis_E-Nose_6_Sensor_ESP32-C3. Socket layout: S1 MQ-2 on ADC1 A0 (RL 10k), S2 MQ-5 on ADC1 A1 (RL 200k), S3 MQ-7 on ADC1 A2 (RL 20k), S4 MQ-8 on ADC1 A3 (RL 10k), S5 reserved and empty, S6 MQ-135 on ADC2 A1 (RL 10k), ADC2 A2/A3 on the J4 spare header. ADC supply is 5 V nominal per the design but has not been measured. All channel mappings are design-derived, not physically verified: run tools/gen_profile.py after edits.",
   "board": {
     "model": "esp32-c3-supermini",
     "usb_cdc_on_boot": true,
@@ -26,7 +26,7 @@
     "fsr_mv": 6144,
     "data_rate_sps": 860,
     "averaging": 4,
-    "vdd_mv": null,
+    "vdd_mv": 5000,
     "source": "reference_derived",
     "devices": [
       {
@@ -39,6 +39,10 @@
         "address": 73,
         "source": "reference_derived"
       }
+    ],
+    "spare_inputs": [
+      "adc2.a2",
+      "adc2.a3"
     ]
   },
   "sensors": {
@@ -47,54 +51,60 @@
       "socket": "S1",
       "adc_address": 72,
       "adc_channel": 0,
-      "source": "proposed",
+      "source": "reference_derived",
       "socket_source": "owner_confirmed",
-      "reserved": false
+      "reserved": false,
+      "rl_ohm": 10000
     },
     "mq5": {
       "enabled": true,
       "socket": "S2",
       "adc_address": 72,
-      "adc_channel": 3,
-      "source": "proposed",
+      "adc_channel": 1,
+      "source": "reference_derived",
       "socket_source": "owner_confirmed",
-      "reserved": false
+      "reserved": false,
+      "rl_ohm": 200000
     },
     "mq7": {
       "enabled": true,
       "socket": "S3",
       "adc_address": 72,
-      "adc_channel": 1,
-      "source": "proposed",
+      "adc_channel": 2,
+      "source": "reference_derived",
       "socket_source": "owner_confirmed",
-      "reserved": false
+      "reserved": false,
+      "rl_ohm": 20000
     },
     "mq8": {
       "enabled": true,
       "socket": "S4",
       "adc_address": 72,
-      "adc_channel": 2,
-      "source": "proposed",
+      "adc_channel": 3,
+      "source": "reference_derived",
       "socket_source": "owner_confirmed",
-      "reserved": false
+      "reserved": false,
+      "rl_ohm": 10000
     },
     "mq135": {
-      "enabled": false,
-      "socket": "S5",
-      "adc_address": null,
-      "adc_channel": null,
-      "source": "unconfigured",
+      "enabled": true,
+      "socket": "S6",
+      "adc_address": 73,
+      "adc_channel": 1,
+      "source": "reference_derived",
       "socket_source": "owner_confirmed",
-      "reserved": true
+      "reserved": false,
+      "rl_ohm": 10000
     },
     "mq138": {
       "enabled": false,
-      "socket": "S6",
+      "socket": null,
       "adc_address": null,
       "adc_channel": null,
       "source": "unconfigured",
-      "socket_source": "owner_confirmed",
-      "reserved": true
+      "socket_source": "unconfigured",
+      "reserved": false,
+      "rl_ohm": null
     }
   },
   "dht11": {
@@ -140,12 +150,12 @@
   },
   "sockets": {
     "source": "owner_confirmed",
-    "note": "Final physical placement confirmed by the project owner. S5/S6 are reserved and unpopulated. Socket -> ADC channel is NOT verified.",
+    "note": "Final placement per the EasyEDA Infografis_E-Nose_6_Sensor_ESP32-C3 design: S1 MQ-2, S2 MQ-5, S3 MQ-7, S4 MQ-8, S5 reserved empty, S6 MQ-135. Channel mapping follows the design file, not a measurement.",
     "S1": "mq2",
     "S2": "mq5",
     "S3": "mq7",
     "S4": "mq8",
     "S5": "reserved",
-    "S6": "reserved"
+    "S6": "mq135"
   }
 }

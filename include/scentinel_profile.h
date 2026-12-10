@@ -20,7 +20,7 @@
 #define SCENTINEL_ADC_FSR_MV 6144
 #define SCENTINEL_ADC_DATA_RATE_SPS 860
 #define SCENTINEL_ADC_AVERAGING 4
-#define SCENTINEL_ADC_VDD_MV 0
+#define SCENTINEL_ADC_VDD_MV 5000
 #define SCENTINEL_ADC_SOURCE "reference_derived"
 
 #define SCENTINEL_DHT_ENABLED 0
@@ -63,10 +63,10 @@
 // name, enabled, adc_address, adc_channel, source
 #define SCENTINEL_MQ_CHANNELS \
 { \
-  {"mq2", 1, 72, 0, "proposed"}, \
-  {"mq5", 1, 72, 3, "proposed"}, \
-  {"mq7", 1, 72, 1, "proposed"}, \
-  {"mq8", 1, 72, 2, "proposed"}, \
-  {"mq135", 0, -1, -1, "unconfigured"}, \
+  {"mq2", 1, 72, 0, "reference_derived"}, \
+  {"mq5", 1, 72, 1, "reference_derived"}, \
+  {"mq7", 1, 72, 2, "reference_derived"}, \
+  {"mq8", 1, 72, 3, "reference_derived"}, \
+  {"mq135", 1, 73, 1, "reference_derived"}, \
   {"mq138", 0, -1, -1, "unconfigured"}, \
 }

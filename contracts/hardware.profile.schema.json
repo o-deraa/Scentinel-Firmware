@@ -216,6 +216,13 @@
           "minimum": 256,
           "maximum": 6144,
           "description": "full-scale range implied by the gain; scaling only, never the input limit"
+        },
+        "spare_inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ADC inputs routed to a spare header and not used by a socket."
         }
       }
     },
@@ -267,6 +274,14 @@
           },
           "reserved": {
             "type": "boolean"
+          },
+          "rl_ohm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 100,
+            "description": "Load resistor fitted for this socket, ohms."
           }
         }
       }

@@ -214,6 +214,36 @@ void test_buffer_rejects_oversize_payload() {
   TEST_ASSERT_EQUAL_UINT8(0, b.count());
 }
 
+void test_payload_carries_five_sensors_across_two_adcs() {
+  // Real profile: six entries, mq138 disabled. The serializer must still emit
+  // mq138_mv as null with status unverified, which is what the backend accepts.
+  MqConfig cfgs[6] = {
+      cfg("mq2", true, 0x48, 0), cfg("mq5", true, 0x48, 1),
+      cfg("mq7", true, 0x48, 2), cfg("mq8", true, 0x48, 3),
+      cfg("mq135", true, 0x49, 1), cfg("mq138", false, -1, -1),
+  };
+  AdcDeviceConfig adcs[2] = {{"adc1", 0x48, "reference_derived"},
+                             {"adc2", 0x49, "reference_derived"}};
+  MqReading r[6];
+  for (int i = 0; i < 5; ++i) r[i] = make_reading(true, 100.0f + i, true, 500 + i);
+  r[5] = make_reading(false, 0.0f, false, 0);  // disabled socket, unpowered
+
+  TelemetryInput in = make_input(r);
+  in.cfgs = cfgs;
+  in.count = 6;
+  in.adcs = adcs;
+  in.adc_count = 2;
+
+  char out[kMaxTelemetryJson];
+  TEST_ASSERT_GREATER_THAN(0, build_telemetry_json(out, sizeof(out), in));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"mq135_mv\":104.0"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"mq5_mv\":101.0"));
+  // ADC2 register dump must show the MQ-135 code on A1, not a duplicate of A0
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"adc2\":{\"a0\":null,\"a1\":504"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"mq138_mv\":null"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"mq138_mv\":{\"status\":\"unverified\""));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_payload_matches_contract_shape);
@@ -230,5 +260,6 @@ int main(int, char**) {
   RUN_TEST(test_buffer_is_fifo_and_bounded);
   RUN_TEST(test_buffer_drops_oldest_when_full);
   RUN_TEST(test_buffer_rejects_oversize_payload);
+  RUN_TEST(test_payload_carries_five_sensors_across_two_adcs);
   UNITY_END();
 }

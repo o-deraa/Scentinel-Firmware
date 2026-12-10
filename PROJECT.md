@@ -6,8 +6,10 @@ Status: proposed foundation, hardware verification pending. This file is identic
 Research prototype for smoke-source classification and evaluation of false alarms, using SVM and IoT. Not a certified fire detector or substitute for independent fire protection.
 
 ## Architecture
-- Firmware: ESP32-C3 SuperMini, four MQ sensors on the E-NOSE 6 MQ V1.0 board, DHT11 temperature/humidity, external ADC, relay purpose not verified. PlatformIO + Arduino C++.
-- Physical socket placement (confirmed by the project owner): S1=Mq-2, S2=MQ-5, S3=MQ-7, S4=MQ-8; S5 and S6 are reserved and unpopulated for future expansion. Four sensors exist today; empty sockets are reservations, not faults.
+- Firmware: ESP32-C3 SuperMini, five MQ sensors fitted on the E-NOSE 6 MQ V1.0 board (MQ-2, MQ-5, MQ-7, MQ-8, MQ-135), DHT11 temperature/humidity, dual external ADC, relay purpose not verified. PlatformIO + Arduino C++.
+- Physical placement per the EasyEDA design: S1 MQ-2 on ADC1 A0 (RL 10k), S2 MQ-5 on ADC1 A1 (RL 200k), S3 MQ-7 on ADC1 A2 (RL 20k), S4 MQ-8 on ADC1 A3 (RL 10k), S6 MQ-135 on ADC2 A1 (RL 10k). S5 is reserved and empty; ADC2 A2/A3 are routed to the J4 spare header. MQ-138 is not fitted.
+- ADC supply is 5 V nominal in the design and has not been measured. The ADC channel mapping is design-derived, not physically verified. DHT11 GPIO is unconfigured.
+- MQ-135 is a monitoring channel only; the SVM feature set remains the four core sensors (variants A/B/C unchanged).
 - Socket-to-ADC-channel mapping is NOT verified. The reference values came from a sibling board and are recorded as proposed; S1..S4 must not be assumed to follow ADC channel order. DHT11 GPIO is unconfigured.
 - Dashboard repository: FastAPI Python backend, scikit-learn, pandas/numpy, joblib, SQLAlchemy + SQLite, React/TypeScript/Vite/Tailwind/Recharts frontend.
 - Local Wi-Fi network: device posts telemetry to backend; response includes prediction status and optional explicitly authorized actuator command. Backend exposes REST and WebSocket to browser. Browser never communicates with hardware directly. No cloud or paid service required.

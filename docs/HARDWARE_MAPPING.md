@@ -67,45 +67,36 @@ probed and reported independently. The current sensor mapping still uses only
 
 ## 4. Sensor sockets and channels
 
-**Physical socket layout - CONFIRMED by the project owner (2026-12):**
+Primary design reference: EasyEDA **Infografis_E-Nose_6_Sensor_ESP32-C3**. All
+channel values below are design-derived. Nothing here has been measured on the
+board.
 
-| Socket | Fitted | Status |
-|---|---|---|
-| S1 | MQ-2 | populated |
-| S2 | MQ-5 | populated |
-| S3 | MQ-7 | populated |
-| S4 | MQ-8 | populated |
-| S5 | - | reserved, unpopulated (expansion) |
-| S6 | - | reserved, unpopulated (expansion) |
+**Socket layout (owner-confirmed):**
 
-Four sensors exist today. S5/S6 are reserved, **not missing or faulty**: the
-firmware and dashboard must report them as unpopulated reservations, never as
-failures.
-
-**Socket -> ADC channel - NOT verified.** The earlier channel table came from a
-sibling board (RoNose) using the same PCB; it describes which ADC input each
-signal used there, not which socket is wired to which input here. Nothing
-guarantees S1..S4 map sequentially to A0..A3. All four mapping entries are
-therefore downgraded to `proposed`:
-
-| Socket | Sensor | ADC | Channel | Level | Evidence |
+| Socket | Fitted | ADC | Channel | RL | Notes |
 |---|---|---|---|---|---|
-| S1 | MQ-2 | 0x48 | A0 | proposed | reference channel, socket placement unmeasured |
-| S2 | MQ-5 | 0x48 | A3 | proposed | reference channel, socket placement unmeasured |
-| S3 | MQ-7 | 0x48 | A1 | proposed | replaces RoNose MQ-9; not confirmed |
-| S4 | MQ-8 | 0x48 | A2 | proposed | reference channel, socket placement unmeasured |
-| S5 | reserved | - | - | unconfigured | unpopulated, reserved |
-| S6 | reserved | - | - | unconfigured | unpopulated, reserved |
+| S1 | MQ-2 | ADC1 0x48 | A0 | 10k | populated |
+| S2 | MQ-5 | ADC1 0x48 | A1 | 200k | populated |
+| S3 | MQ-7 | ADC1 0x48 | A2 | 20k | populated |
+| S4 | MQ-8 | ADC1 0x48 | A3 | 10k | populated |
+| S5 | empty | ADC2 0x49 | A0 | - | reserved for expansion, not a fault |
+| S6 | MQ-135 | ADC2 0x49 | A1 | 10k | monitoring channel, not an SVM feature |
 
-How to confirm, with one sensor at a time on the bench: note all four channel
-values with the chamber open, stimulate one sensor (breath or a safe source near
-its inlet), and see which channel moves. Write the observed socket -> channel
-pair into the profile with `source: physically_verified`. Until then, a model
-trained on the proposed mapping is a hypothesis, not a calibration.
+ADC2 **A2 and A3** are routed to the **J4 spare header**, not to a socket.
+MQ-138 is not fitted and stays disabled in the profile.
 
-The profile carries `sockets` (owner-confirmed layout) and per-sensor
-`socket_source: owner_confirmed`, separate from the ADC `source`, so the two
-evidence levels can never be silently merged.
+Notes on the mapping:
+- S1 to S4 use every ADC1 input. S6 is the only ADC2 socket in use.
+- The RL value differs per socket (10k/200k/20k/10k). A swapped sensor changes the
+  divider, so treat the RL column as part of the socket identity.
+- The ADC rail is **5 V nominal** per the design. `adc.vdd_mv` records 5000 as a
+  design value; it has not been measured, so the firmware keeps reporting the
+  input limit as unmeasured.
+- The logic level of the I2C bus is not documented here; the board has Q1/Q2
+  level shifting between the ESP32 and the ADCs.
+
+Evidence levels: every populated channel is `reference_derived`. The socket
+placement is `owner_confirmed`. Neither is `physically_verified`.
 
 ### MQ heater requirements (datasheet, part-level)
 

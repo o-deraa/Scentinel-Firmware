@@ -15,12 +15,19 @@ either repository.
 | Socket S2 | MQ-5 | owner_confirmed | project owner, 2026-12 |
 | Socket S3 | MQ-7 | owner_confirmed | project owner, 2026-12 |
 | Socket S4 | MQ-8 | owner_confirmed | project owner, 2026-12 |
-| Socket S5 | reserved, empty | owner_confirmed | reservation for expansion, not a fault |
-| Socket S6 | reserved, empty | owner_confirmed | reservation for expansion, not a fault |
-| S1 -> ADC channel | proposed A0 | proposed | reference board only; not measured here |
-| S2 -> ADC channel | proposed A3 | proposed | reference board only; not measured here |
-| S3 -> ADC channel | proposed A1 | proposed | reference board only; not measured here |
-| S4 -> ADC channel | proposed A2 | proposed | reference board only; not measured here |
+| Socket S5 | reserved, empty | owner_confirmed | ADC2 A0, reservation for expansion, not a fault |
+| Socket S6 | MQ-135 | owner_confirmed | monitoring channel, ADC2 A1 |
+| S1 RL | 10k | reference_derived | EasyEDA design file |
+| S2 RL | 200k | reference_derived | EasyEDA design file |
+| S3 RL | 20k | reference_derived | EasyEDA design file |
+| S4 RL | 10k | reference_derived | EasyEDA design file |
+| S6 RL | 10k | reference_derived | EasyEDA design file |
+| J4 spare inputs | ADC2 A2, A3 | reference_derived | EasyEDA design file |
+| S1 -> ADC channel | ADC1 A0 | reference_derived | EasyEDA design file, not measured |
+| S2 -> ADC channel | ADC1 A1 | reference_derived | EasyEDA design file, not measured |
+| S3 -> ADC channel | ADC1 A2 | reference_derived | EasyEDA design file, not measured |
+| S4 -> ADC channel | ADC1 A3 | reference_derived | EasyEDA design file, not measured |
+| S6 -> ADC channel | ADC2 A1 | reference_derived | EasyEDA design file, not measured |
 | Board identity | ESP32-C3 SuperMini | reference_derived | RoNose baseline |
 | USB CDC on boot | enabled | reference_derived | build flag; no serial test yet |
 | SDA GPIO | 6 | reference_derived | continuity not measured |
@@ -33,7 +40,7 @@ either repository.
 | ADC gain | GAIN_TWOTHIRDS (+/-6.144 V) | reference_derived | 187.5 uV/code |
 | ADC data rate | 860 SPS | reference_derived | |
 | ADC averaging | 4 conversions/channel | reference_derived | configurable |
-| ADC VDD | unknown | unresolved | decides the real input ceiling |
+| ADC VDD | 5 V nominal | reference_derived | design file; not measured, so the input ceiling stays unverified |
 | ADC input limit | VDD (datasheet) | datasheet | must be checked against VDD |
 | MQ-2 channel | 0x48 A0 | reference_derived | |
 | MQ-5 channel | 0x48 A3 | reference_derived | |

@@ -122,32 +122,29 @@ ID register. Confirm the part marking on the chip or by reading a known voltage.
 
 ## 5. Socket-to-channel mapping
 
-Physical placement is confirmed by the owner: **S1=Mq-2, S2=MQ-5, S3=MQ-7,
-S4=MQ-8, S5/S6 reserved and empty.** The socket -> ADC channel mapping is still
-`proposed`. S1..S4 are **not** assumed to map to A0..A3 in order, and the earlier
-reference values came from a sibling board.
+Socket placement is confirmed by the owner and the channel assignment comes from
+the EasyEDA design:
 
-| Socket | Sensor | ADC | Channel | Level |
-|---|---|---|---|---|
-| S1 | MQ-2 | 0x48 | A0 | proposed |
-| S2 | MQ-5 | 0x48 | A3 | proposed |
-| S3 | MQ-7 | 0x48 | A1 | proposed |
-| S4 | MQ-8 | 0x48 | A2 | proposed |
-| S5 | reserved | - | - | unconfigured |
-| S6 | reserved | - | - | unconfigured |
+| Socket | Sensor | ADC | Channel | RL | Level |
+|---|---|---|---|---|---|
+| S1 | MQ-2 | 0x48 | A0 | 10k | design |
+| S2 | MQ-5 | 0x48 | A1 | 200k | design |
+| S3 | MQ-7 | 0x48 | A2 | 20k | design |
+| S4 | MQ-8 | 0x48 | A3 | 10k | design |
+| S5 | reserved | 0x49 | A0 | - | empty by design |
+| S6 | MQ-135 | 0x49 | A1 | 10k | design, monitoring only |
+
+ADC2 A2/A3 go to the J4 spare header. MQ-138 is not fitted.
 
 How to verify without inventing results:
-1. The socket is known from the owner's confirmed layout; the channel it reaches
-   is not. Silkscreen photos and continuity are evidence, the reference table is
-   not.
-2. Note the ambient value of all four channels with the chamber open.
-3. Stimulate one socket at a time (breath at its inlet, or a safe source) and
-   watch which channel moves. The channel that moves is S1's channel, whatever
-   the table said.
-4. Write the observed mapping into the profile with `source: physically_verified`.
-
-Do not "fix" a mapping by editing only the firmware. The profile is the contract;
-the backend reads the same file.
+1. The placement is known; the electrical path is not. Check the socket column
+   against the physical board before powering sensors.
+2. Note all eight register values with the chamber open; ADC2 should show A0 and
+   A1 populated and A2/A3 from the spare header.
+3. Stimulate one socket at a time and watch which register moves. A mismatch with
+   the table means the design file and this board differ; record what you saw.
+4. Write the observed value with `source: physically_verified` and set
+   `verified: true` only after every socket is measured.
 
 ## 6. Sensor installation and orientation
 
@@ -229,9 +226,16 @@ In `include/scentinel_secrets.h` (created from the example, gitignored):
 - Start the backend with `--host 0.0.0.0` and allow it through the firewall
   (docs/LAN_SETUP.md).
 - The device key must match `SCENTINEL_DEVICE_KEY` on the backend exactly.
-- For HTTPS later: `SCENTINEL_TLS_CA_PEM` with the real root CA. The firmware
-  refuses to send over HTTPS when the CA is still the placeholder; it never
-  disables verification.
+- HTTPS: `SCENTINEL_TLS_CA_PEM` must hold the real root CA that signed the
+  tunnel certificate. The firmware refuses to send when the CA is still the
+  placeholder and never disables verification.
+- TLS needs a correct clock. The firmware starts SNTP (`pool.ntp.org`,
+  `time.cloudflare.com`) once Wi-Fi is up and refuses HTTPS until the clock is
+  past 2023. Serial status shows `clock=set|unset`; `clock_not_ready` in `n`
+  means the NTP request did not complete.
+- If the device network blocks UDP/123, HTTPS will keep failing with
+  `clock_not_ready` even though Wi-Fi is fine. Allow NTP or set the time from
+  another source before expecting TLS to work.
 
 Find the host IP: `ipconfig` -> IPv4 address of the active adapter.
 

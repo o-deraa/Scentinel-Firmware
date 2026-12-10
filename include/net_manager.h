@@ -7,6 +7,7 @@ struct NetStatus {
   bool wifi_connected = false;
   bool backend_reachable = false;
   bool tls_ready = false;
+  bool clock_ready = false;
   uint32_t last_ok_ms = 0;
   uint32_t last_error_ms = 0;
   uint32_t backoff_ms = 0;

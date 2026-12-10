@@ -6,6 +6,7 @@
 #include <WiFiClientSecure.h>
 
 #include <string.h>
+#include <time.h>
 
 #include "scentinel_profile.h"
 
@@ -53,6 +54,29 @@ bool url_is_https(const char* url) {
   return url != nullptr && strncmp(url, "https://", 8) == 0;
 }
 
+bool g_clock_attempted = false;
+bool g_ca_installed = false;
+
+// TLS verification needs a correct clock: an unset RTC sees 1970 and every
+// certificate looks expired. SNTP is started once Wi-Fi is up.
+bool ensure_clock(uint32_t timeout_ms) {
+  if (g_status.clock_ready) return true;
+  if (!g_clock_attempted) {
+    configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
+    g_clock_attempted = true;
+  }
+  const uint32_t deadline = millis() + timeout_ms;
+  while (millis() < deadline) {
+    const time_t now = time(nullptr);
+    if (now > 1700000000) {  // after 2023-11; before that the clock is wrong
+      g_status.clock_ready = true;
+      return true;
+    }
+    delay(100);
+  }
+  return false;
+}
+
 [[maybe_unused]] bool tls_ca_looks_real() {
 #if SCENTINEL_HAVE_SECRETS
   return strstr(SCENTINEL_TLS_CA_PEM, "REPLACE_WITH_CA_PEM") == nullptr;
@@ -82,6 +106,16 @@ HttpOutcome post_payload(const char* json, uint16_t length, bool buffered) {
       return HttpOutcome::NetworkError;  // never setInsecure()
     }
     static WiFiClientSecure client;
+    if (!g_ca_installed) {
+#if SCENTINEL_HAVE_SECRETS
+      client.setCACert(SCENTINEL_TLS_CA_PEM);  // never setInsecure()
+      g_ca_installed = true;
+#endif
+    }
+    if (!ensure_clock(SCENTINEL_NET_TIMEOUT_MS)) {
+      g_status.detail = "clock_not_ready";
+      return HttpOutcome::NetworkError;
+    }
     begun = http.begin(client, url);
   } else {
     static WiFiClient client;
@@ -122,6 +156,13 @@ bool heartbeat() {
   if (url_is_https(url)) {
     static WiFiClientSecure client;
     if (!g_status.tls_ready) return false;
+#if SCENTINEL_HAVE_SECRETS
+    client.setCACert(SCENTINEL_TLS_CA_PEM);
+#endif
+    if (!ensure_clock(SCENTINEL_NET_TIMEOUT_MS)) {
+      g_status.detail = "clock_not_ready";
+      return false;
+    }
     begun = http.begin(client, url);
   } else {
     static WiFiClient client;
@@ -186,6 +227,7 @@ bool net_begin() {
   return false;
 #else
   g_status.tls_ready = !url_is_https(backend_base()) || tls_ca_looks_real();
+  g_status.clock_ready = !url_is_https(backend_base());
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -263,6 +305,8 @@ void net_print_status() {
   Serial.print(g_status.backend_reachable ? F("up") : F("down"));
   Serial.print(F(" tls="));
   Serial.print(g_status.tls_ready ? F("ok") : F("unverified"));
+  Serial.print(F(" clock="));
+  Serial.print(g_status.clock_ready ? F("set") : F("unset"));
   Serial.print(F(" buffered="));
   Serial.print(g_buffer.count());
   Serial.print('/');

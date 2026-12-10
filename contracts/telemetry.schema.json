@@ -94,6 +94,20 @@
             "number",
             "null"
           ]
+        },
+        "mq135_mv": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Extra monitoring channel. Not part of the SVM feature set."
+        },
+        "mq138_mv": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Disabled socket channel. Firmware reports it as null with status unverified; it is never a model feature."
         }
       }
     },
@@ -304,6 +318,70 @@
                 "null"
               ],
               "description": "unmodified ADC code the mV value was derived from"
+            }
+          }
+        },
+        "mq135_mv": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "age_ms"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "warming_up",
+                "missing",
+                "invalid",
+                "unverified"
+              ]
+            },
+            "age_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "raw": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        },
+        "mq138_mv": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "age_ms"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "warming_up",
+                "missing",
+                "invalid",
+                "unverified"
+              ]
+            },
+            "age_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "raw": {
+              "type": [
+                "integer",
+                "null"
+              ]
             }
           }
         }

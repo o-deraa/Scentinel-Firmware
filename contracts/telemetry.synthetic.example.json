@@ -12,7 +12,9 @@
     "mq7_mv": 425,
     "mq8_mv": 546,
     "temperature_c": null,
-    "humidity_rh": null
+    "humidity_rh": null,
+    "mq135_mv": null,
+    "mq138_mv": null
   },
   "quality": {
     "mq2_mv": {
@@ -41,6 +43,16 @@
       "raw": null
     },
     "humidity_rh": {
+      "status": "unverified",
+      "age_ms": null,
+      "raw": null
+    },
+    "mq135_mv": {
+      "status": "unverified",
+      "age_ms": null,
+      "raw": null
+    },
+    "mq138_mv": {
       "status": "unverified",
       "age_ms": null,
       "raw": null

@@ -1,6 +1,8 @@
 #include "scentinel_net.h"
 
+#include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // ------------------------------------------------------------------ retry ----
@@ -94,4 +96,196 @@ void SampleBuffer::pop() {
 void SampleBuffer::clear() {
   head_ = 0;
   count_ = 0;
+}
+
+// --------------------------------------------------- actuator command / pump --
+namespace {
+
+const char* skip_ws(const char* p, const char* end) {
+  while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) {
+    ++p;
+  }
+  return p;
+}
+
+// Find a JSON object key inside [start, end) and return pointer to the value
+// immediately after ':'. Searches top-level string tokens within the slice.
+const char* find_json_value(const char* start, const char* end, const char* key) {
+  const size_t key_len = strlen(key);
+  const char* p = start;
+  while (p < end) {
+    if (*p != '"') {
+      ++p;
+      continue;
+    }
+    const char* str_start = ++p;
+    while (p < end && *p != '"') {
+      if (*p == '\\' && p + 1 < end) p += 2;
+      else ++p;
+    }
+    if (p >= end) break;
+    const size_t tok_len = static_cast<size_t>(p - str_start);
+    ++p;  // past closing quote
+    const char* after = skip_ws(p, end);
+    if (after < end && *after == ':' && tok_len == key_len &&
+        memcmp(str_start, key, key_len) == 0) {
+      return skip_ws(after + 1, end);
+    }
+  }
+  return nullptr;
+}
+
+bool extract_json_string(const char* start, const char* end, const char* key,
+                         char* out, size_t out_cap) {
+  if (out == nullptr || out_cap == 0) return false;
+  out[0] = '\0';
+  const char* val = find_json_value(start, end, key);
+  if (val == nullptr || val >= end || *val != '"') return false;
+  ++val;
+  size_t len = 0;
+  while (val < end && *val != '"') {
+    if (*val == '\\' && val + 1 < end) ++val;
+    if (len + 1 < out_cap) out[len++] = *val;
+    ++val;
+  }
+  if (val >= end || *val != '"') return false;
+  out[len] = '\0';
+  return true;
+}
+
+bool extract_json_uint(const char* start, const char* end, const char* key,
+                       uint32_t* out_val) {
+  const char* val = find_json_value(start, end, key);
+  if (val == nullptr || val >= end || !isdigit(static_cast<unsigned char>(*val))) {
+    return false;
+  }
+  unsigned long v = 0;
+  while (val < end && isdigit(static_cast<unsigned char>(*val))) {
+    v = v * 10 + static_cast<unsigned long>(*val - '0');
+    if (v > 0xFFFFFFFFUL) v = 0xFFFFFFFFUL;
+    ++val;
+  }
+  *out_val = static_cast<uint32_t>(v);
+  return true;
+}
+
+void copy_cmd_id(char (&dst)[48], const char* src) {
+  if (src == nullptr || src[0] == '\0') {
+    dst[0] = '\0';
+    return;
+  }
+  snprintf(dst, sizeof(dst), "%s", src);
+}
+
+}  // namespace
+
+ActuatorCommand parse_actuator_command(const char* body) {
+  ActuatorCommand cmd;
+  if (body == nullptr) return cmd;
+  const char* end = body + strlen(body);
+  const char* val = find_json_value(body, end, "actuator_command");
+  if (val == nullptr || val >= end) return cmd;
+
+  if (static_cast<size_t>(end - val) >= 4 && memcmp(val, "null", 4) == 0) {
+    cmd.present = false;
+    return cmd;
+  }
+
+  cmd.present = true;
+  if (*val != '{') return cmd;
+
+  // Locate matching '}' respecting quotes so we only inspect this object.
+  int depth = 0;
+  bool in_str = false;
+  const char* obj_end = nullptr;
+  for (const char* p = val; p < end; ++p) {
+    if (*p == '"' && (p == val || *(p - 1) != '\\')) {
+      in_str = !in_str;
+    } else if (!in_str) {
+      if (*p == '{') depth++;
+      else if (*p == '}') {
+        depth--;
+        if (depth == 0) {
+          obj_end = p + 1;
+          break;
+        }
+      }
+    }
+  }
+  if (obj_end == nullptr) return cmd;
+
+  char target[24];
+  if (!extract_json_string(val + 1, obj_end - 1, "target", target, sizeof(target))) {
+    return cmd;
+  }
+  if (strcmp(target, "pump") != 0) return cmd;
+
+  char action[16];
+  if (!extract_json_string(val + 1, obj_end - 1, "action", action, sizeof(action))) {
+    return cmd;
+  }
+  if (strcmp(action, "ON") == 0) {
+    cmd.action = ActuatorAction::On;
+  } else if (strcmp(action, "OFF") == 0) {
+    cmd.action = ActuatorAction::Off;
+  } else {
+    return cmd;
+  }
+
+  extract_json_string(val + 1, obj_end - 1, "command_id",
+                      cmd.command_id, sizeof(cmd.command_id));
+  uint32_t ttl = 0;
+  if (extract_json_uint(val + 1, obj_end - 1, "ttl_ms", &ttl)) {
+    cmd.ttl_ms = ttl;
+  }
+  cmd.valid = true;
+  return cmd;
+}
+
+bool PumpController::apply_remote(const ActuatorCommand& cmd, uint32_t now_ms) {
+  const bool prev = desired_on;
+  if (!cmd.present) {
+    if (remote_active) {
+      remote_active = false;
+      desired_on = false;
+    }
+    return desired_on != prev;
+  }
+  if (!cmd.valid) return false;
+
+  if (cmd.action == ActuatorAction::On) {
+    uint32_t ttl = cmd.ttl_ms == 0 ? kDefaultLeaseMs : cmd.ttl_ms;
+    if (ttl > kMaxLeaseMs) ttl = kMaxLeaseMs;
+    desired_on = true;
+    remote_active = true;
+    manual_override = false;
+    lease_expires_ms = now_ms + ttl;
+    copy_cmd_id(last_command_id, cmd.command_id);
+  } else if (cmd.action == ActuatorAction::Off) {
+    desired_on = false;
+    remote_active = false;
+    manual_override = false;
+    lease_expires_ms = now_ms;
+    copy_cmd_id(last_command_id, cmd.command_id);
+  }
+  return desired_on != prev;
+}
+
+bool PumpController::tick(uint32_t now_ms) {
+  if (!remote_active) return false;
+  if (static_cast<int32_t>(now_ms - lease_expires_ms) >= 0) {
+    remote_active = false;
+    const bool changed = desired_on;
+    desired_on = false;
+    return changed;
+  }
+  return false;
+}
+
+bool PumpController::toggle_manual() {
+  remote_active = false;
+  desired_on = !desired_on;
+  manual_override = desired_on;
+  copy_cmd_id(last_command_id, desired_on ? "serial-manual-on" : "serial-manual-off");
+  return desired_on;
 }

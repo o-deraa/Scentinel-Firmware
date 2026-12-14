@@ -115,23 +115,20 @@ never "CO concentration", never ppm.
 
 | Item | Value | Level |
 |---|---|---|
-| GPIO | not configured | unconfigured |
-| Module type / pull-up | unknown | unresolved |
+| GPIO | GPIO2 | physically_verified (owner-confirmed) |
+| Pull-up / strapping note | ESP32-C3 GPIO2 is a boot strapping pin (must not be held LOW at reset; standard 10k pull-up to 3.3 V on DHT11 module is safe) | datasheet + owner-confirmed |
 | Supply | 3.3-5.5 V | datasheet |
 
-The firmware compiles the DHT module out entirely while the GPIO is null; no pin
-is touched.
+The firmware initializes `DHT(2, DHT11)` with a 2 s minimum polling interval, range check (`-10..80 °C`, `0..100 %RH`), and transient retry tolerance.
 
 ## 6. Outputs
 
 | Output | Path | Polarity | Purpose | Level |
 |---|---|---|---|---|
-| pump | K1 via Q3, contacts J3 COM/NO, GPIO10 | active HIGH | pump candidate - **unverified** | reference_derived |
-| alarm | buzzer, GPIO unknown | unknown | buzzer - unverified | unconfigured |
+| pump | K1 via Q3, contacts J3 COM/NO, GPIO10 | active HIGH | sampling pump (linked to collection recording with 10 s fail-safe TTL) | physically_verified (owner-confirmed) |
+| alarm | buzzer, GPIO unknown | unknown | buzzer - unverified (remains virtual only) | unconfigured |
 
-Three separate refusals apply before any output can be driven: known GPIO, known
-polarity, owner-confirmed purpose, plus `SCENTINEL_ACTUATION_AUTHORIZED`. All
-four are unmet, so both outputs stay inert and their pins are never configured.
+The sampling pump on GPIO10 is initialized LOW at boot and authorized via `SCENTINEL_PUMP_ACTUATION_AUTHORIZED`; the buzzer/alarm output remains inert (`SCENTINEL_ACTUATION_AUTHORIZED = 0`).
 
 ## 7. Power budget (computed, not measured)
 

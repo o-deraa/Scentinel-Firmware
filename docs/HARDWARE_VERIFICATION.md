@@ -47,11 +47,11 @@ either repository.
 | MQ-8 channel | 0x48 A2 | reference_derived | |
 | MQ-7 channel | 0x48 A1 | **proposed** | replaces RoNose's MQ-9 |
 | Socket -> sensor map | unknown | unresolved | |
-| DHT11 GPIO / wiring | unconfigured | unconfigured | |
-| Relay GPIO | 10 via Q3 | reference_derived | |
-| Relay polarity | active HIGH | reference_derived | no coil test |
+| DHT11 GPIO / wiring | GPIO2 | physically_verified | owner-confirmed, 2026-12 |
+| Relay GPIO | 10 via Q3 | physically_verified | owner-confirmed, 2026-12 |
+| Relay polarity | active HIGH | physically_verified | owner-confirmed, 2026-12 |
 | Relay contacts | J3 COM/NO | reference_derived | |
-| Relay load / purpose | pump candidate, unverified | unresolved | |
+| Relay load / purpose | sampling pump (collection-linked, 10 s TTL) | physically_verified | owner-confirmed, 2026-12 |
 | Buzzer / alarm GPIO | unknown | unconfigured | |
 | Status LED | GPIO8 active LOW | reference_derived | not exercised |
 | 5 V input | J1 | reference_derived | not measured |

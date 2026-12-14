@@ -4,17 +4,20 @@
 
 void diag_print_banner(const char* profile_id, bool verified) {
   Serial.println();
-  Serial.println(F("Scentinel firmware - hardware bring-up (no Wi-Fi, no ML)"));
+  Serial.println(F("Scentinel firmware - acquisition, DHT11 (GPIO2), pump relay (GPIO10)"));
   Serial.print(F("profile="));
   Serial.print(profile_id);
   Serial.print(F("  verified="));
   Serial.println(verified ? F("yes") : F("NO - reference-derived values in use"));
-  Serial.println(F("commands: s=snapshot i=i2c scan h=help"));
+  Serial.println(F("commands: s=snapshot n=net w=wifi scan i=i2c scan p=pump toggle h=help"));
 }
 
 void diag_print_help() {
   Serial.println(F("s  one-shot snapshot table (channels, ADCs, DHT11, actuators)"));
+  Serial.println(F("n  network and telemetry queue status"));
+  Serial.println(F("w  Wi-Fi network scan (channels, RSSI, auth)"));
   Serial.println(F("i  I2C scan plus per-ADC connectivity"));
+  Serial.println(F("p  toggle sampling pump manual bench override"));
   Serial.println(F("h  this help"));
 }
 
@@ -106,10 +109,12 @@ void diag_print_uptime(uint32_t uptime_ms) {
 void diag_print_csv_header() {
   Serial.println(F("uptime_ms,mq2_raw,mq2_mv,mq2_status,mq5_raw,mq5_mv,mq5_status,"
                   "mq7_raw,mq7_mv,mq7_status,mq8_raw,mq8_mv,mq8_status,"
-                  "mq135_raw,mq135_mv,mq135_status,mq138_raw,mq138_mv,mq138_status"));
+                  "mq135_raw,mq135_mv,mq135_status,mq138_raw,mq138_mv,mq138_status,"
+                  "temperature_c,humidity_rh,pump_state"));
 }
 
-void diag_print_csv_row(uint32_t uptime_ms, const MqReading* rs, uint8_t n) {
+void diag_print_csv_row(uint32_t uptime_ms, const MqReading* rs, uint8_t n,
+                        const DhtSample& dht, bool pump_on) {
   Serial.print(static_cast<unsigned long>(uptime_ms));
   for (uint8_t i = 0; i < n; ++i) {
     Serial.print(',');
@@ -127,5 +132,18 @@ void diag_print_csv_row(uint32_t uptime_ms, const MqReading* rs, uint8_t n) {
     Serial.print(',');
     Serial.print(sensor_status_name(rs[i].status));
   }
-  Serial.println();
+  Serial.print(',');
+  if (dht.valid) {
+    Serial.print(dht.temperature_c, 1);
+  } else {
+    Serial.print(F("null"));
+  }
+  Serial.print(',');
+  if (dht.valid) {
+    Serial.print(dht.humidity_rh, 1);
+  } else {
+    Serial.print(F("null"));
+  }
+  Serial.print(',');
+  Serial.println(pump_on ? F("on") : F("off"));
 }

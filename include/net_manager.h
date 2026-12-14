@@ -30,3 +30,6 @@ bool net_online();
 bool net_queue(const char* json, uint16_t length);
 NetStatus net_status();
 void net_print_status();
+void net_wifi_scan();
+// Consumes the latest fresh (non-buffered, Accepted) actuator command, if any.
+bool net_take_actuator_command(ActuatorCommand* out);

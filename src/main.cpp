@@ -50,6 +50,7 @@ Ads1115Reader g_readers[kAdcCount];
 bool g_adc_ok[kAdcCount] = {false};
 Actuator g_pump;
 Actuator g_alarm;
+PumpController g_pump_ctrl;
 bool g_i2c_ok = false;
 uint32_t g_last_sample_ms = 0;
 uint32_t g_last_heartbeat_ms = 0;
@@ -73,7 +74,7 @@ AdcSample sample_channel(const MqConfig& cfg) {
 void print_snapshot() {
   diag_print_table_header();
   for (uint8_t i = 0; i < kMqCount; ++i) diag_print_channel(kMq[i], g_readings[i]);
-  const DhtSample d = dht_read();
+  const DhtSample d = dht_read(millis());
   diag_print_dht(d.valid, d.temperature_c, d.humidity_rh, d.detail);
   for (uint8_t i = 0; i < kAdcCount; ++i) {
     diag_print_adc(kAdcs[i], g_adc_ok[i], SCENTINEL_ADC_GAIN_TWOTHIRDS ? "twothirds" : "one",
@@ -121,8 +122,8 @@ void sample_all() {
     mq_update(g_readings[i], kMq[i], s, now, now, SCENTINEL_ADC_FSR_MV,
               SCENTINEL_ADC_VDD_MV, kWarmupMs);
   }
-  g_dht = dht_read();
-  diag_print_csv_row(now, g_readings, kMqCount);
+  g_dht = dht_read(now);
+  diag_print_csv_row(now, g_readings, kMqCount, g_dht, g_pump.state());
 
   // Telemetry is queued whether or not the network is up: sensing never waits
   // for Wi-Fi. The buffer drops the oldest sample when it is full.
@@ -145,9 +146,17 @@ void sample_all() {
   in.data_rate_sps = SCENTINEL_ADC_DATA_RATE_SPS;
   in.averaging = SCENTINEL_ADC_AVERAGING;
   in.vdd_mv = SCENTINEL_ADC_VDD_MV;
+  in.dht_enabled = g_dht.enabled;
   in.dht_valid = g_dht.valid;
+  in.dht_status = g_dht.status;
+  in.dht_age_ms = g_dht.age_ms;
   in.temperature_c = g_dht.temperature_c;
   in.humidity_rh = g_dht.humidity_rh;
+  in.report_pump = true;
+  in.pump_ready = g_pump.ready();
+  in.pump_on = g_pump.state();
+  in.pump_last_cmd_id = g_pump_ctrl.last_command_id;
+  in.pump_reason = g_pump.blocked_reason();
 
   const size_t len = build_telemetry_json(g_json, sizeof(g_json), in);
   if (len == 0) {
@@ -157,13 +166,28 @@ void sample_all() {
   }
 }
 
+void toggle_pump_manual() {
+  if (!g_pump.ready()) {
+    Serial.print(F("pump: cannot toggle ("));
+    Serial.print(g_pump.blocked_reason());
+    Serial.println(')');
+    return;
+  }
+  const bool next = g_pump_ctrl.toggle_manual();
+  g_pump.set(next);
+  Serial.print(F("pump: manual "));
+  Serial.println(g_pump.state() ? F("ON") : F("OFF"));
+}
+
 void handle_serial() {
   while (Serial.available() > 0) {
     const int c = Serial.read();
     switch (c) {
       case 's': print_snapshot(); break;
       case 'n': net_print_status(); break;
+      case 'w': net_wifi_scan(); break;
       case 'i': run_i2c_scan(); break;
+      case 'p': toggle_pump_manual(); break;
       case 'h': diag_print_help(); break;
       default: break;
     }
@@ -227,14 +251,18 @@ void setup() {
 
   if (SCENTINEL_DHT_ENABLED) {
     Serial.print(F("dht11: "));
-    Serial.println(dht_begin(static_cast<uint8_t>(SCENTINEL_DHT_GPIO))
-                       ? F("started")
-                       : F("not started"));
+    Serial.print(dht_begin(static_cast<uint8_t>(SCENTINEL_DHT_GPIO))
+                     ? F("started")
+                     : F("not started"));
+    Serial.print(F(" gpio="));
+    Serial.print(SCENTINEL_DHT_GPIO);
+    Serial.print(F(" src="));
+    Serial.println(SCENTINEL_DHT_SOURCE);
   } else {
     Serial.println(F("dht11: disabled (GPIO unconfigured)"));
   }
 
-  const bool pump_ready = g_pump.begin(kPump, SCENTINEL_ACTUATION_AUTHORIZED != 0);
+  const bool pump_ready = g_pump.begin(kPump, SCENTINEL_PUMP_ACTUATION_AUTHORIZED != 0);
   const bool alarm_ready = g_alarm.begin(kAlarm, SCENTINEL_ACTUATION_AUTHORIZED != 0);
   diag_print_actuator(kPump.name, pump_ready, g_pump.blocked_reason(),
                       g_pump.state(), kPump.source);
@@ -266,6 +294,22 @@ void loop() {
   handle_serial();
   const uint32_t now = millis();
   net_loop(now);
+
+  ActuatorCommand cmd;
+  if (net_take_actuator_command(&cmd)) {
+    if (g_pump_ctrl.apply_remote(cmd, now) && g_pump.ready()) {
+      g_pump.set(g_pump_ctrl.desired_on);
+      Serial.print(F("pump: "));
+      Serial.print(g_pump.state() ? F("ON") : F("OFF"));
+      Serial.print(F(" cmd="));
+      Serial.println(g_pump_ctrl.last_command_id[0] ? g_pump_ctrl.last_command_id : "none");
+    }
+  }
+  if (g_pump_ctrl.tick(now) && g_pump.ready()) {
+    g_pump.set(false);
+    Serial.println(F("pump: OFF (lease expired)"));
+  }
+
   if (now - g_last_sample_ms >= kSampleIntervalMs) {
     g_last_sample_ms = now;
     sample_all();

@@ -1,4 +1,5 @@
 #pragma once
+#include "dht_sensor.h"
 #include "scentinel_types.h"
 
 void diag_print_banner(const char* profile_id, bool verified);
@@ -13,4 +14,5 @@ void diag_print_actuator(const char* name, bool ready, const char* reason,
                          bool state, const char* source);
 void diag_print_uptime(uint32_t uptime_ms);
 void diag_print_csv_header();
-void diag_print_csv_row(uint32_t uptime_ms, const MqReading* rs, uint8_t n);
+void diag_print_csv_row(uint32_t uptime_ms, const MqReading* rs, uint8_t n,
+                        const DhtSample& dht, bool pump_on);

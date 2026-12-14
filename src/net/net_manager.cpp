@@ -4,6 +4,7 @@
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include "esp_wifi.h"
 
 #include <string.h>
 #include <time.h>
@@ -17,6 +18,16 @@
 #define SCENTINEL_HAVE_SECRETS 0
 #endif
 
+#ifndef SCENTINEL_WIFI_TX_POWER
+#define SCENTINEL_WIFI_TX_POWER WIFI_POWER_8_5dBm
+#endif
+#ifndef SCENTINEL_WIFI_COUNTRY_CODE
+#define SCENTINEL_WIFI_COUNTRY_CODE "ID"
+#endif
+#ifndef SCENTINEL_WIFI_RETRY_MS
+#define SCENTINEL_WIFI_RETRY_MS 15000UL
+#endif
+
 namespace {
 
 SampleBuffer g_buffer(SCENTINEL_NET_BUFFER_SAMPLES);
@@ -25,6 +36,8 @@ NetStatus g_status;
 uint32_t g_next_attempt_ms = 0;
 uint32_t g_next_heartbeat_ms = 0;
 bool g_started = false;
+bool g_has_fresh_response = false;
+ActuatorCommand g_last_cmd;
 
 const char* backend_base() {
 #if SCENTINEL_HAVE_SECRETS
@@ -56,13 +69,80 @@ bool url_is_https(const char* url) {
 
 bool g_clock_attempted = false;
 bool g_ca_installed = false;
+bool g_dns_fixed = false;
+uint32_t g_wifi_attempt_ms = 0;
+volatile uint8_t g_last_disc_reason = 0;
+
+const char* wifi_reason_text(uint8_t r) {
+  switch (r) {
+    case 2:   return "auth expire";
+    case 8:   return "assoc leave";
+    case 15:  return "4way timeout (pass/WPA3?)";
+    case 201: return "SSID not found";
+    case 202: return "auth failed (password?)";
+    case 203: return "assoc failed";
+    case 204: return "handshake timeout";
+    case 205: return "connection fail";
+    default:  return "-";
+  }
+}
+
+void on_wifi_event(arduino_event_id_t event, arduino_event_info_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+    g_last_disc_reason = info.wifi_sta_disconnected.reason;
+    g_dns_fixed = false;
+    Serial.printf("[WiFi] disconnected, reason=%u (%s)\n",
+                  g_last_disc_reason, wifi_reason_text(g_last_disc_reason));
+  } else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+    Serial.printf("[WiFi] got IP: %s  RSSI=%d\n",
+                  WiFi.localIP().toString().c_str(), WiFi.RSSI());
+  }
+}
+
+void wifi_prepare() {
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  esp_wifi_set_country_code(SCENTINEL_WIFI_COUNTRY_CODE, true);
+  WiFi.setTxPower(SCENTINEL_WIFI_TX_POWER);
+}
+
+void wifi_start(uint32_t now_ms) {
+#if SCENTINEL_HAVE_SECRETS
+  wifi_prepare();
+  WiFi.begin(SCENTINEL_WIFI_SSID, SCENTINEL_WIFI_PASSWORD);
+  WiFi.setTxPower(SCENTINEL_WIFI_TX_POWER);
+  g_wifi_attempt_ms = now_ms;
+  Serial.printf("wifi: begin('%s') status=%d\n", SCENTINEL_WIFI_SSID, WiFi.status());
+#else
+  (void)now_ms;
+#endif
+}
+
+void dns_ensure() {
+  if (g_dns_fixed || WiFi.status() != WL_CONNECTED) return;
+  IPAddress ip;
+  if (WiFi.hostByName("pool.ntp.org", ip) == 1) {
+    g_dns_fixed = true;
+    return;
+  }
+  Serial.println(F("wifi: DNS lookup failed -> falling back to 8.8.8.8 / 1.1.1.1"));
+  WiFi.config(WiFi.localIP(), WiFi.gatewayIP(), WiFi.subnetMask(),
+              IPAddress(8, 8, 8, 8), IPAddress(1, 1, 1, 1));
+  g_dns_fixed = true;
+}
 
 // TLS verification needs a correct clock: an unset RTC sees 1970 and every
 // certificate looks expired. SNTP is started once Wi-Fi is up.
 bool ensure_clock(uint32_t timeout_ms) {
   if (g_status.clock_ready) return true;
+  dns_ensure();
   if (!g_clock_attempted) {
-    configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
+    configTime(0, 0, "pool.ntp.org", "time.google.com", "162.159.200.1");
     g_clock_attempted = true;
   }
   const uint32_t deadline = millis() + timeout_ms;
@@ -142,7 +222,12 @@ HttpOutcome post_payload(const char* json, uint16_t length, bool buffered) {
   if (status > 0) body = http.getString();
   http.end();
 
-  return classify_http(status, body.c_str());
+  const HttpOutcome outcome = classify_http(status, body.c_str());
+  if (!buffered && outcome == HttpOutcome::Accepted) {
+    g_last_cmd = parse_actuator_command(body.c_str());
+    g_has_fresh_response = true;
+  }
+  return outcome;
 }
 
 bool heartbeat() {
@@ -229,9 +314,8 @@ bool net_begin() {
   g_status.tls_ready = !url_is_https(backend_base()) || tls_ca_looks_real();
   g_status.clock_ready = !url_is_https(backend_base());
 
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(SCENTINEL_WIFI_SSID, SCENTINEL_WIFI_PASSWORD);
+  WiFi.onEvent(on_wifi_event);
+  wifi_start(millis());
   g_status.detail = "wifi_connecting";
   g_started = true;
   g_next_heartbeat_ms = millis() + SCENTINEL_NET_HEARTBEAT_MS;
@@ -244,11 +328,14 @@ void net_loop(uint32_t now_ms) {
   g_status.wifi_connected = WiFi.status() == WL_CONNECTED;
 
   if (!g_status.wifi_connected) {
-    if (static_cast<int32_t>(now_ms - g_next_attempt_ms) >= 0) {
-      WiFi.reconnect();
-      retry_on_failure(g_retry);
-      g_status.backoff_ms = retry_delay_ms(g_retry);
-      g_next_attempt_ms = now_ms + g_status.backoff_ms;
+    if (static_cast<int32_t>(now_ms - g_wifi_attempt_ms) >=
+        static_cast<int32_t>(SCENTINEL_WIFI_RETRY_MS)) {
+      Serial.printf("wifi: retry (status=%d, reason=%u %s)\n",
+                    WiFi.status(), g_last_disc_reason,
+                    wifi_reason_text(g_last_disc_reason));
+      WiFi.disconnect(false, false);
+      delay(100);
+      wifi_start(now_ms);
       g_status.detail = "wifi_reconnecting";
     }
     return;
@@ -301,6 +388,18 @@ NetStatus net_status() { return g_status; }
 void net_print_status() {
   Serial.print(F("net: wifi="));
   Serial.print(g_status.wifi_connected ? F("up") : F("down"));
+  if (g_status.wifi_connected) {
+    Serial.print(F(" ip="));
+    Serial.print(WiFi.localIP());
+    Serial.print(F(" rssi="));
+    Serial.print(WiFi.RSSI());
+  } else if (g_last_disc_reason != 0) {
+    Serial.print(F(" disc_reason="));
+    Serial.print(g_last_disc_reason);
+    Serial.print(F(" ("));
+    Serial.print(wifi_reason_text(g_last_disc_reason));
+    Serial.print(')');
+  }
   Serial.print(F(" backend="));
   Serial.print(g_status.backend_reachable ? F("up") : F("down"));
   Serial.print(F(" tls="));
@@ -321,4 +420,37 @@ void net_print_status() {
   Serial.print(http_outcome_name(g_status.last_outcome));
   Serial.print(F(" detail="));
   Serial.println(g_status.detail);
+}
+
+void net_wifi_scan() {
+  Serial.println(F("wifi: scanning..."));
+  const int n = WiFi.scanNetworks();
+  bool found = false;
+  for (int i = 0; i < n; ++i) {
+#if SCENTINEL_HAVE_SECRETS
+    const bool hit = (WiFi.SSID(i) == SCENTINEL_WIFI_SSID);
+#else
+    const bool hit = false;
+#endif
+    Serial.printf("  %s%-24s ch=%2d rssi=%d auth=%d\n", hit ? "*" : " ",
+                  WiFi.SSID(i).c_str(), WiFi.channel(i), WiFi.RSSI(i),
+                  static_cast<int>(WiFi.encryptionType(i)));
+    if (hit) found = true;
+  }
+  WiFi.scanDelete();
+#if SCENTINEL_HAVE_SECRETS
+  if (!found) {
+    Serial.printf("  !! configured SSID '%s' not visible (check 2.4GHz / distance)\n",
+                  SCENTINEL_WIFI_SSID);
+  }
+#else
+  (void)found;
+#endif
+}
+
+bool net_take_actuator_command(ActuatorCommand* out) {
+  if (!g_has_fresh_response || out == nullptr) return false;
+  *out = g_last_cmd;
+  g_has_fresh_response = false;
+  return true;
 }

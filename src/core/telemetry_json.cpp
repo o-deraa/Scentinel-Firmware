@@ -104,15 +104,27 @@ size_t build_telemetry_json(char* out, size_t capacity, const TelemetryInput& in
     }
     w.raw("}");
   }
+  const char* dht_status_str =
+      in.dht_valid
+          ? "ok"
+          : sensor_status_name(in.dht_enabled ? in.dht_status : SensorStatus::Unverified);
   w.raw(",\"temperature_c\":{\"status\":\"");
-  w.raw(in.dht_valid ? "ok" : "unverified");
+  w.raw(dht_status_str);
   w.raw("\",\"age_ms\":");
-  w.raw(in.dht_valid ? "0" : "null");
+  if (in.dht_valid) {
+    w.fmt("%lu", static_cast<unsigned long>(in.dht_age_ms));
+  } else {
+    w.raw("null");
+  }
   w.raw(",\"raw\":null}");
   w.raw(",\"humidity_rh\":{\"status\":\"");
-  w.raw(in.dht_valid ? "ok" : "unverified");
+  w.raw(dht_status_str);
   w.raw("\",\"age_ms\":");
-  w.raw(in.dht_valid ? "0" : "null");
+  if (in.dht_valid) {
+    w.fmt("%lu", static_cast<unsigned long>(in.dht_age_ms));
+  } else {
+    w.raw("null");
+  }
   w.raw(",\"raw\":null}");
   w.raw("}");
 
@@ -155,6 +167,22 @@ size_t build_telemetry_json(char* out, size_t capacity, const TelemetryInput& in
     w.raw("}");
   }
   w.raw("}}");
+
+  if (in.report_pump) {
+    w.raw(",\"actuators\":{\"pump\":{\"ready\":");
+    w.raw(in.pump_ready ? "true" : "false");
+    w.raw(",\"state\":\"");
+    w.raw(in.pump_on ? "on" : "off");
+    w.raw("\",\"last_command_id\":");
+    if (in.pump_last_cmd_id != nullptr && in.pump_last_cmd_id[0] != '\0') {
+      w.fmt("\"%s\"", in.pump_last_cmd_id);
+    } else {
+      w.raw("null");
+    }
+    w.raw(",\"reason\":\"");
+    w.raw(in.pump_reason != nullptr ? in.pump_reason : "unknown");
+    w.raw("\"}}");
+  }
 
   w.raw("}");
   if (!w.ok) return 0;

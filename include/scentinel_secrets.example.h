@@ -9,6 +9,10 @@
 #define SCENTINEL_WIFI_SSID "your-ssid"
 #define SCENTINEL_WIFI_PASSWORD "your-password"
 
+// Optional ESP32-C3 SuperMini radio overrides (defaults: WIFI_POWER_8_5dBm, "ID")
+// #define SCENTINEL_WIFI_TX_POWER WIFI_POWER_8_5dBm
+// #define SCENTINEL_WIFI_COUNTRY_CODE "ID"
+
 // --- backend ---------------------------------------------------------------
 // Local:  http://192.168.1.23:8010
 // Hybrid: https://<machine>.<tailnet>.ts.net

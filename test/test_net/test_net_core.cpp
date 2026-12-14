@@ -100,9 +100,41 @@ void test_payload_carries_dht_when_valid() {
   MqReading readings[2] = {make_reading(true, 400.0f, true, 2133),
                            make_reading(false, 0, false, 0)};
   char out[kMaxTelemetryJson];
-  TEST_ASSERT_GREATER_THAN(0, build_telemetry_json(out, sizeof(out), make_input(readings, true)));
+  TelemetryInput in = make_input(readings, true);
+  in.dht_enabled = true;
+  in.dht_status = SensorStatus::Ok;
+  in.dht_age_ms = 1250;
+  TEST_ASSERT_GREATER_THAN(0, build_telemetry_json(out, sizeof(out), in));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"temperature_c\":27.5"));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"humidity_rh\":61.0"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"temperature_c\":{\"status\":\"ok\",\"age_ms\":1250"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"humidity_rh\":{\"status\":\"ok\",\"age_ms\":1250"));
+}
+
+void test_payload_reports_dht_missing_when_enabled_and_failed() {
+  MqReading readings[2] = {make_reading(true, 400.0f, true, 2133),
+                           make_reading(false, 0, false, 0)};
+  char out[kMaxTelemetryJson];
+  TelemetryInput in = make_input(readings, false);
+  in.dht_enabled = true;
+  in.dht_status = SensorStatus::Missing;
+  TEST_ASSERT_GREATER_THAN(0, build_telemetry_json(out, sizeof(out), in));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"temperature_c\":null"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"temperature_c\":{\"status\":\"missing\",\"age_ms\":null"));
+}
+
+void test_payload_reports_pump_actuator_state_when_enabled() {
+  MqReading readings[2] = {make_reading(true, 400.0f, true, 2133),
+                           make_reading(false, 0, false, 0)};
+  char out[kMaxTelemetryJson];
+  TelemetryInput in = make_input(readings, true);
+  in.report_pump = true;
+  in.pump_ready = true;
+  in.pump_on = true;
+  in.pump_last_cmd_id = "session-3-on";
+  in.pump_reason = "ready";
+  TEST_ASSERT_GREATER_THAN(0, build_telemetry_json(out, sizeof(out), in));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"actuators\":{\"pump\":{\"ready\":true,\"state\":\"on\",\"last_command_id\":\"session-3-on\",\"reason\":\"ready\"}}"));
 }
 
 void test_payload_reports_raw_channels_per_register() {
@@ -244,11 +276,117 @@ void test_payload_carries_five_sensors_across_two_adcs() {
   TEST_ASSERT_NOT_NULL(strstr(out, "\"mq138_mv\":{\"status\":\"unverified\""));
 }
 
+// ------------------------------------------------ actuator command / pump ----
+void test_parse_actuator_command_on_off_and_null() {
+  const char* on_json =
+      "{\"protocol_version\":2,\"accepted\":true,\"duplicate\":false,"
+      "\"actuator_command\":{\"target\":\"pump\",\"command_id\":\"session-12-on\","
+      "\"action\":\"ON\",\"ttl_ms\":10000}}";
+  ActuatorCommand cmd = parse_actuator_command(on_json);
+  TEST_ASSERT_TRUE(cmd.present);
+  TEST_ASSERT_TRUE(cmd.valid);
+  TEST_ASSERT_TRUE(cmd.action == ActuatorAction::On);
+  TEST_ASSERT_EQUAL_UINT32(10000, cmd.ttl_ms);
+  TEST_ASSERT_EQUAL_STRING("session-12-on", cmd.command_id);
+
+  const char* off_json =
+      "{\"accepted\":true,\"actuator_command\":{\"target\" : \"pump\" , "
+      "\"command_id\" : \"session-12-off\" , \"action\" : \"OFF\" , \"ttl_ms\" : 0}}";
+  ActuatorCommand off = parse_actuator_command(off_json);
+  TEST_ASSERT_TRUE(off.present);
+  TEST_ASSERT_TRUE(off.valid);
+  TEST_ASSERT_TRUE(off.action == ActuatorAction::Off);
+  TEST_ASSERT_EQUAL_UINT32(0, off.ttl_ms);
+  TEST_ASSERT_EQUAL_STRING("session-12-off", off.command_id);
+
+  const char* null_json = "{\"accepted\":true,\"actuator_command\":null}";
+  ActuatorCommand nul = parse_actuator_command(null_json);
+  TEST_ASSERT_FALSE(nul.present);
+  TEST_ASSERT_FALSE(nul.valid);
+}
+
+void test_parse_actuator_command_rejects_alarm_and_malformed() {
+  const char* alarm_json =
+      "{\"accepted\":true,\"actuator_command\":{\"target\":\"alarm\","
+      "\"command_id\":\"bad-1\",\"action\":\"ON\",\"ttl_ms\":5000}}";
+  ActuatorCommand alarm_cmd = parse_actuator_command(alarm_json);
+  TEST_ASSERT_TRUE(alarm_cmd.present);
+  TEST_ASSERT_FALSE(alarm_cmd.valid);
+
+  const char* bad_action =
+      "{\"accepted\":true,\"actuator_command\":{\"target\":\"pump\",\"action\":\"PULSE\"}}";
+  TEST_ASSERT_FALSE(parse_actuator_command(bad_action).valid);
+  TEST_ASSERT_FALSE(parse_actuator_command("{\"actuator_command\":{broken").valid);
+}
+
+void test_pump_controller_lease_refresh_and_expiry() {
+  PumpController ctrl;
+  ActuatorCommand on;
+  on.present = true;
+  on.valid = true;
+  on.action = ActuatorAction::On;
+  on.ttl_ms = 10000;
+  snprintf(on.command_id, sizeof(on.command_id), "session-1-on");
+
+  TEST_ASSERT_TRUE(ctrl.apply_remote(on, 1000));
+  TEST_ASSERT_TRUE(ctrl.desired_on);
+  TEST_ASSERT_TRUE(ctrl.remote_active);
+  TEST_ASSERT_FALSE(ctrl.tick(5000));
+
+  // Refreshing lease extends expiration
+  TEST_ASSERT_FALSE(ctrl.apply_remote(on, 5000));
+  TEST_ASSERT_FALSE(ctrl.tick(12000));
+  // Lease expires at 15000
+  TEST_ASSERT_TRUE(ctrl.tick(15000));
+  TEST_ASSERT_FALSE(ctrl.desired_on);
+  TEST_ASSERT_FALSE(ctrl.remote_active);
+}
+
+void test_pump_controller_off_null_and_manual_toggle() {
+  PumpController ctrl;
+  ActuatorCommand on;
+  on.present = true;
+  on.valid = true;
+  on.action = ActuatorAction::On;
+  on.ttl_ms = 10000;
+  snprintf(on.command_id, sizeof(on.command_id), "session-2-on");
+  ctrl.apply_remote(on, 100);
+  TEST_ASSERT_TRUE(ctrl.desired_on);
+
+  // Explicit OFF clears immediately
+  ActuatorCommand off;
+  off.present = true;
+  off.valid = true;
+  off.action = ActuatorAction::Off;
+  snprintf(off.command_id, sizeof(off.command_id), "session-2-off");
+  TEST_ASSERT_TRUE(ctrl.apply_remote(off, 200));
+  TEST_ASSERT_FALSE(ctrl.desired_on);
+  TEST_ASSERT_EQUAL_STRING("session-2-off", ctrl.last_command_id);
+
+  // Null response clears remote_active ON
+  ctrl.apply_remote(on, 300);
+  ActuatorCommand nul;
+  nul.present = false;
+  TEST_ASSERT_TRUE(ctrl.apply_remote(nul, 400));
+  TEST_ASSERT_FALSE(ctrl.desired_on);
+
+  // Manual toggle turns ON and survives null/tick
+  TEST_ASSERT_TRUE(ctrl.toggle_manual());
+  TEST_ASSERT_TRUE(ctrl.desired_on);
+  TEST_ASSERT_TRUE(ctrl.manual_override);
+  TEST_ASSERT_FALSE(ctrl.tick(999999));
+  TEST_ASSERT_TRUE(ctrl.desired_on);
+  TEST_ASSERT_FALSE(ctrl.toggle_manual());
+  TEST_ASSERT_FALSE(ctrl.desired_on);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_payload_matches_contract_shape);
   RUN_TEST(test_payload_keeps_unmapped_socket_unverified);
   RUN_TEST(test_payload_carries_dht_when_valid);
+  RUN_TEST(test_payload_reports_dht_missing_when_enabled_and_failed);
+  RUN_TEST(test_payload_reports_pump_actuator_state_when_enabled);
   RUN_TEST(test_payload_reports_raw_channels_per_register);
   RUN_TEST(test_payload_refuses_a_small_buffer);
   RUN_TEST(test_payload_never_emits_ppm_or_actuation);
@@ -261,5 +399,9 @@ int main(int, char**) {
   RUN_TEST(test_buffer_drops_oldest_when_full);
   RUN_TEST(test_buffer_rejects_oversize_payload);
   RUN_TEST(test_payload_carries_five_sensors_across_two_adcs);
+  RUN_TEST(test_parse_actuator_command_on_off_and_null);
+  RUN_TEST(test_parse_actuator_command_rejects_alarm_and_malformed);
+  RUN_TEST(test_pump_controller_lease_refresh_and_expiry);
+  RUN_TEST(test_pump_controller_off_null_and_manual_toggle);
   UNITY_END();
 }

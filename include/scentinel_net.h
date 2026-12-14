@@ -92,9 +92,17 @@ struct TelemetryInput {
   uint16_t data_rate_sps;
   uint8_t averaging;
   uint16_t vdd_mv;  // 0 => null in the payload
-  bool dht_valid;
-  float temperature_c;
-  float humidity_rh;
+  bool dht_enabled = false;
+  bool dht_valid = false;
+  SensorStatus dht_status = SensorStatus::Unverified;
+  uint32_t dht_age_ms = 0;
+  float temperature_c = 0.0f;
+  float humidity_rh = 0.0f;
+  bool report_pump = false;
+  bool pump_ready = false;
+  bool pump_on = false;
+  const char* pump_last_cmd_id = nullptr;
+  const char* pump_reason = nullptr;
 };
 
 // Returns bytes written (excluding the terminator) or 0 when the buffer is too
@@ -103,3 +111,45 @@ size_t build_telemetry_json(char* out, size_t capacity, const TelemetryInput& in
 
 // Minimal response field probe: looks for "accepted":true / "duplicate":true.
 bool body_has_true(const char* body, const char* key);
+
+// ---------------------------------------------------------------------------
+// actuator command parsing and collection-linked pump lease watchdog
+// ---------------------------------------------------------------------------
+enum class ActuatorAction : uint8_t {
+  None,
+  On,
+  Off,
+};
+
+struct ActuatorCommand {
+  bool present = false;
+  bool valid = false;
+  ActuatorAction action = ActuatorAction::None;
+  uint32_t ttl_ms = 0;
+  char command_id[48] = {0};
+};
+
+// Parse "actuator_command" from a backend telemetry response JSON.
+// Only target="pump" with action="ON" or "OFF" yields valid=true.
+ActuatorCommand parse_actuator_command(const char* body);
+
+struct PumpController {
+  static constexpr uint32_t kDefaultLeaseMs = 10000;
+  static constexpr uint32_t kMaxLeaseMs = 60000;
+
+  bool desired_on = false;
+  bool remote_active = false;
+  bool manual_override = false;
+  uint32_t lease_expires_ms = 0;
+  char last_command_id[48] = {0};
+
+  // Apply a fresh non-buffered command (or null command) from backend.
+  // Returns true when desired_on changed.
+  bool apply_remote(const ActuatorCommand& cmd, uint32_t now_ms);
+
+  // Enforce TTL lease expiry. Returns true when desired_on transitioned to false.
+  bool tick(uint32_t now_ms);
+
+  // Toggle manual bench override (serial 'p'). Clears remote lease.
+  bool toggle_manual();
+};

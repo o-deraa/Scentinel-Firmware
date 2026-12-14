@@ -2,6 +2,7 @@
 // serialisation, retry policy, buffering and response classification.
 #include <unity.h>
 
+#include <stdio.h>
 #include <string.h>
 
 #include "mq_channel.h"

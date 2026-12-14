@@ -1,9 +1,11 @@
 # P1 hardware bring-up (Scentinel board)
 
 Scope: get the real board talking, verify the wiring that can be verified without
-a calibrated gas rig, and record what is still unknown. This guide does not
-authorize actuation. Relay and buzzer stay inert (`SCENTINEL_ACTUATION_AUTHORIZED 0`,
-no backend route drives them).
+a calibrated gas rig, and record what is still unknown. The sampling pump relay on
+GPIO10 is authorized (`SCENTINEL_PUMP_ACTUATION_AUTHORIZED 1`) and is driven by a
+renewable 10 s lease from the backend while a collection session is open; the
+buzzer stays inert (`SCENTINEL_ACTUATION_AUTHORIZED 0`). The first pump run belongs
+on a bench with the inlet in water, never dry.
 
 The firmware in this repository is a **communication and diagnostics build**.
 A successful build proves the code compiles, not that the board is wired
@@ -176,15 +178,24 @@ Do not connect MQ-7 to a fixed 5 V rail and call the readings valid.
 
 ## 8. DHT11
 
-GPIO is `unconfigured`. The driver compiles conditionally: the moment a GPIO exists
-in the profile, the acquisition path activates without a code change.
+GPIO2, enabled. The driver polls at most once every 2 s, rejects readings outside
+-10..80 C and 0..100 %RH, and tolerates two consecutive transient failures by
+serving the cached value for up to 10 s. Beyond that it reports `read_failed` with
+status `missing` rather than passing a stale number off as live.
 
-Wiring check: VCC 3.3 V (module) or 5 V (bare sensor with pull-up), DATA to the
-configured GPIO with a 10 k pull-up, GND common. Bare DHT11 needs the pull-up; most
-blue modules include it.
+Wiring check: VCC 3.3 V (module) or 5 V (bare sensor with pull-up), DATA to GPIO2
+with a 10 k pull-up to 3.3 V, GND common. Bare DHT11 needs the pull-up; most blue
+modules include it.
 
-Expect `temperature_c`/`humidity_rh` to be `null` with status `unverified` until
-configured. That is correct behavior, not a bug.
+GPIO2 is an ESP32-C3 boot strap, alongside GPIO8 and GPIO9. A module's own pull-up
+holds the line high at reset, which is the safe state. A bare sensor with no
+pull-up, or a module that holds the line low, sends the chip into the ROM
+downloader and the firmware never starts. Do not fight that with resistors: move
+DATA to GPIO4 and regenerate the profile.
+
+The profile marks DHT11 `physically_verified`, but nothing in this repository
+records the measurement behind it - no instrument, date or operator in
+`docs/HARDWARE_MAPPING.md`. Until that entry exists, read it as owner-confirmed.
 
 ## 9. Build and upload
 
@@ -205,10 +216,14 @@ classification logic.
 | `h` | help |
 | `s` | snapshot: profile id, per-sensor mV/status, warm-up state, uptime |
 | `n` | network: wifi state, backend url (host only), last HTTP status, buffer depth, backoff, TLS mode, last detail |
+| `w` | Wi-Fi scan: per-AP channel, RSSI, auth mode |
 | `i` | I2C scan |
+| `p` | toggle the sampling pump manual override (clears any remote lease) |
 
-Boot output should include the profile id, the firmware version, `actuation:
-disabled`, and the sensor map with sources.
+Boot output should include the profile id, the firmware version, the sensor map
+with sources, `dht11: started`, and one line per actuator: the pump reports `ready`
+with `src=physically_verified`, the alarm reports `inert` with
+`output_unconfigured`.
 
 ## 11. Wi-Fi and LAN backend
 
@@ -247,7 +262,17 @@ Healthy:
 [NET] POST /api/v1/devices/enose-01/telemetry -> 200 accepted
 [SENS] mq2=412mV ok  mq5=398mV ok  mq7=abs  mq8=370mV ok
 [SENS] warmup 42/180 s (provisional)
+dht11    t=28.4C rh=61.0%
+actuator pump: ready (ready) state=off src=physically_verified
+actuator alarm: inert (output_unconfigured) state=off src=unconfigured
 ```
+
+Pump behaviour: while a collection session is open the backend returns a pump ON
+command with a 10 s TTL on every accepted ingest, so the pump stays on only while
+samples keep arriving. Closing the session, or ten seconds without a sample, turns
+it off. `pump: OFF (lease expired)` is therefore a normal line, not a fault.
+`pump: cannot toggle (...)` from `p` means the actuator is not ready and the
+parenthesised reason is the actual cause.
 
 Problems and what they mean:
 - `401 invalid device key` - key mismatch.
@@ -298,7 +323,10 @@ unstable baselines poison every model trained on them.
 | Readings drift together | supply sag from heaters, not a sensor problem |
 | One channel always 0 | socket empty, or that ADC channel dead |
 | One channel saturated | gain too high for the actual input voltage |
-| DHT11 always null | GPIO unconfigured, missing pull-up |
+| DHT11 always `read_failed` | missing pull-up, DATA not on GPIO2, sensor dead |
+| Board enters the ROM downloader with the DHT fitted | GPIO2 strap held low at reset - no pull-up, or move DATA to GPIO4 |
+| Pump runs with no recording open | session left open, or the `p` manual override is on (press `p` again) |
+| Pump never runs | read the `pump` line: `inert` means a gate, `ready` means no open session |
 | 401 from backend | device key mismatch |
 | 422 from backend | payload edited without updating the contract |
 | Dashboard stale | device lost Wi-Fi; check `n` in serial |
@@ -313,8 +341,9 @@ unstable baselines poison every model trained on them.
 | Socket mapping | proposed until one-sensor-moves-one-channel confirms it |
 | ADC VDD and input ceiling | unresolved; measure before trusting mV |
 | MQ-7 heater drive | unresolved; readings not valid for modelling |
-| DHT11 GPIO | unconfigured |
-| Relay/buzzer | intentionally inert |
+| DHT11 GPIO | GPIO2, enabled; profile says physically_verified, no measurement on record |
+| Pump relay GPIO10 | enabled and authorized, 10 s renewable lease, auto-OFF |
+| Buzzer | unconfigured, intentionally inert |
 
 Record every measurement you take in `docs/HARDWARE_MAPPING.md` and flip the
 profile `source` accordingly. A measurement you did not take stays unverified,

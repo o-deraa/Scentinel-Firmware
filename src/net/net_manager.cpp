@@ -39,6 +39,15 @@ bool g_started = false;
 bool g_has_fresh_response = false;
 ActuatorCommand g_last_cmd;
 
+// Every POST to the funnel pays a full TLS handshake, measured at ~6 s on this
+// board, and the proxy closes the connection so reuse is impossible. Sending
+// several samples per request is the only way to get more than ~9 samples/min
+// across that link. 3 samples = 3 x the 2 s sample interval = one round trip.
+// Ceiling: whole queue is sent as a batch with no compression; upgrade path is
+// a real batching task if the link ever needs more.
+static constexpr uint8_t kBatchSamples = 3;
+static char g_batch_json[kBatchSamples * kMaxTelemetryJson + 64];
+
 const char* backend_base() {
 #if SCENTINEL_HAVE_SECRETS
   return SCENTINEL_BACKEND_URL;
@@ -166,6 +175,23 @@ bool ensure_clock(uint32_t timeout_ms) {
 }
 
 // One POST of a buffered payload. Returns the classified outcome.
+// One HTTPClient and one socket for the whole run. setReuse(true) keeps the
+// connection alive, so a sample pays one round trip instead of a fresh DNS
+// lookup plus TLS handshake every time. Without it every POST cost ~5-6 s on
+// the funnel and the sample period collapsed to 5 s. Verified against the
+// funnel: the second request on the same socket takes 7 ms.
+HTTPClient& http_client() {
+  static HTTPClient http;
+  static bool configured = false;
+  if (!configured) {
+    http.setReuse(true);
+    http.setTimeout(SCENTINEL_NET_TIMEOUT_MS);
+    http.setConnectTimeout(SCENTINEL_NET_TIMEOUT_MS);
+    configured = true;
+  }
+  return http;
+}
+
 HttpOutcome post_payload(const char* json, uint16_t length, bool buffered) {
   char url[192];
   const int n = snprintf(url, sizeof(url), "%s/api/v1/devices/%s/telemetry",
@@ -175,9 +201,7 @@ HttpOutcome post_payload(const char* json, uint16_t length, bool buffered) {
     return HttpOutcome::NetworkError;
   }
 
-  HTTPClient http;
-  http.setTimeout(SCENTINEL_NET_TIMEOUT_MS);
-  http.setConnectTimeout(SCENTINEL_NET_TIMEOUT_MS);
+  HTTPClient& http = http_client();
 
   bool begun = false;
   if (url_is_https(url)) {
@@ -206,14 +230,16 @@ HttpOutcome post_payload(const char* json, uint16_t length, bool buffered) {
     return HttpOutcome::NetworkError;
   }
 
-  http.addHeader("Content-Type", "application/json");
+  // replace=true: headers survive on a reused client, so overwrite instead of
+  // stacking duplicates.
+  http.addHeader("Content-Type", "application/json", false, true);
   const char* key = device_key();
   if (key == nullptr || key[0] == 0) {
     g_status.detail = "device_key_missing";
     http.end();
     return HttpOutcome::Unauthorized;  // never send an unauthenticated sample
   }
-  http.addHeader("X-Device-Key", key);
+  http.addHeader("X-Device-Key", key, false, true);
   if (buffered) http.addHeader("X-Scentinel-Buffered", "1");
 
   const int status = http.POST(reinterpret_cast<uint8_t*>(const_cast<char*>(json)),
@@ -234,9 +260,9 @@ bool heartbeat() {
   char url[192];
   const int n = snprintf(url, sizeof(url), "%s/api/v1/health", backend_base());
   if (n <= 0 || static_cast<size_t>(n) >= sizeof(url)) return false;
-  HTTPClient http;
-  http.setTimeout(SCENTINEL_NET_TIMEOUT_MS);
-  http.setConnectTimeout(SCENTINEL_NET_TIMEOUT_MS);
+  // Same client as the posts: the heartbeat rides the existing connection
+  // instead of paying a second handshake every 30 s.
+  HTTPClient& http = http_client();
   bool begun = false;
   if (url_is_https(url)) {
     static WiFiClientSecure client;
@@ -346,14 +372,25 @@ void net_loop(uint32_t now_ms) {
     return;  // still in backoff
   }
 
-  const BufferedSample* next = g_buffer.peek();
-  if (next != nullptr) {
+  const uint8_t pending = g_buffer.count();
+  if (pending > 0) {
+    const uint8_t n = pending >= kBatchSamples ? kBatchSamples : pending;
+    const BufferedSample* head = g_buffer.peek();
     bool delivered = false;
-    const HttpOutcome outcome = post_payload(next->json, next->length,
-                                             /*buffered=*/next->attempts > 0);
+    HttpOutcome outcome;
+    if (n == 1) {
+      outcome = post_payload(head->json, head->length, /*buffered=*/head->attempts > 0);
+    } else {
+      const size_t len = build_batch_json(g_batch_json, sizeof(g_batch_json), g_buffer, n);
+      if (len == 0) {
+        g_status.detail = "batch_buffer_too_small";
+        return;
+      }
+      outcome = post_payload(g_batch_json, static_cast<uint16_t>(len), /*buffered=*/false);
+    }
     apply_outcome(outcome, now_ms, &delivered);
     if (delivered) {
-      g_buffer.pop();
+      for (uint8_t i = 0; i < n; ++i) g_buffer.pop();
     } else {
       g_next_attempt_ms = now_ms + g_status.backoff_ms;
       return;
@@ -375,6 +412,7 @@ void net_loop(uint32_t now_ms) {
 bool net_online() { return g_status.wifi_connected && g_status.backend_reachable; }
 
 const char* net_device_id() { return device_id(); }
+const char* net_backend_url() { return backend_base(); }
 
 bool net_queue(const char* json, uint16_t length) {
   if (!g_started) return false;

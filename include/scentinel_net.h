@@ -61,6 +61,8 @@ class SampleBuffer {
   uint8_t capacity() const { return capacity_; }
   bool push(const char* json, uint16_t length);
   const BufferedSample* peek() const;
+  // Index into the queue without popping: 0 is the oldest entry.
+  const BufferedSample* at(uint8_t index) const;
   void pop();
   void clear();
 
@@ -108,6 +110,12 @@ struct TelemetryInput {
 // Returns bytes written (excluding the terminator) or 0 when the buffer is too
 // small. Never emits a reading that is not present in the input.
 size_t build_telemetry_json(char* out, size_t capacity, const TelemetryInput& in);
+
+// Batched POST body: {"samples":[<telemetry>,<telemetry>,...]}. Each element is
+// a complete telemetry object, identical to the single-sample shape. n is
+// clamped to what the queue actually holds. Returns 0 when the output buffer is
+// too small, so the caller can fall back to a single-sample post.
+size_t build_batch_json(char* out, size_t capacity, const SampleBuffer& buf, uint8_t n);
 
 // Minimal response field probe: looks for "accepted":true / "duplicate":true.
 bool body_has_true(const char* body, const char* key);

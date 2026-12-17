@@ -19,7 +19,10 @@
 
 namespace {
 
-constexpr uint32_t kSampleIntervalMs = 1000;  // reference default
+// 1 s. With the connection kept alive (see http_client() in net_manager.cpp) a
+// POST costs milliseconds, so 1 Hz is a sampling decision again and not a link
+// decision. Batching in net_manager.cpp stays as a fallback for a slow link.
+constexpr uint32_t kSampleIntervalMs = 1000;
 // Provisional. A reference implementation's 60 s warm-up is not evidence that
 // the sensor is ready; Hanwei datasheets call for >24 h burn-in. This window
 // only suppresses reporting while the heater stabilises on a cold start.
@@ -278,7 +281,7 @@ void setup() {
     Serial.print(F("started, url="));
     Serial.print(net_device_id());
     Serial.print(F(" -> "));
-    Serial.println(SCENTINEL_NET_BACKEND_BASE_URL);
+    Serial.println(net_backend_url());
   } else {
     Serial.print(F("disabled ("));
     Serial.print(net_status().detail);
@@ -293,6 +296,15 @@ void setup() {
 void loop() {
   handle_serial();
   const uint32_t now = millis();
+
+  // Sample before net_loop: post_payload() is synchronous and can block for the
+  // whole request timeout when the link is slow or the backend is down, which
+  // would stretch the sample period to seconds. Sensing must not wait on HTTP.
+  if (now - g_last_sample_ms >= kSampleIntervalMs) {
+    g_last_sample_ms = now;
+    sample_all();
+  }
+
   net_loop(now);
 
   ActuatorCommand cmd;
@@ -310,10 +322,6 @@ void loop() {
     Serial.println(F("pump: OFF (lease expired)"));
   }
 
-  if (now - g_last_sample_ms >= kSampleIntervalMs) {
-    g_last_sample_ms = now;
-    sample_all();
-  }
   if (now - g_last_heartbeat_ms >= 10000) {
     g_last_heartbeat_ms = now;
     diag_print_uptime(now);

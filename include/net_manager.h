@@ -20,6 +20,9 @@ struct NetStatus {
 
 // Device identity used in the telemetry payload (secrets override, else profile).
 const char* net_device_id();
+// The URL actually used for posts: the secrets override when present, otherwise
+// the profile default. Printing the profile macro at boot was misleading.
+const char* net_backend_url();
 
 // Starts Wi-Fi only when the compiled profile has networking enabled AND a
 // secrets header provided credentials. Returns false otherwise, and the caller

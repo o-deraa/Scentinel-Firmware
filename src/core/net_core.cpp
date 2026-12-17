@@ -87,6 +87,11 @@ const BufferedSample* SampleBuffer::peek() const {
   return &items_[head_];
 }
 
+const BufferedSample* SampleBuffer::at(uint8_t index) const {
+  if (index >= count_) return nullptr;
+  return &items_[static_cast<uint8_t>((head_ + index) % capacity_)];
+}
+
 void SampleBuffer::pop() {
   if (count_ == 0) return;
   head_ = static_cast<uint8_t>((head_ + 1) % capacity_);
@@ -96,6 +101,34 @@ void SampleBuffer::pop() {
 void SampleBuffer::clear() {
   head_ = 0;
   count_ = 0;
+}
+
+size_t build_batch_json(char* out, size_t capacity, const SampleBuffer& buf, uint8_t n) {
+  if (out == nullptr || capacity == 0) return 0;
+  const uint8_t available = buf.count();
+  if (available == 0) return 0;
+  if (n > available) n = available;
+
+  size_t used = 0;
+  const char* prefix = "{\"samples\":[";
+  const size_t prefix_len = strlen(prefix);
+  if (prefix_len + 2 >= capacity) return 0;
+  memcpy(out, prefix, prefix_len);
+  used = prefix_len;
+
+  for (uint8_t i = 0; i < n; ++i) {
+    const BufferedSample* s = buf.at(i);
+    if (s == nullptr || s->length == 0) return 0;
+    const size_t need = s->length + (i == 0 ? 0 : 1) + 2;  // comma + "]}"
+    if (used + need > capacity) return 0;
+    if (i != 0) out[used++] = ',';
+    memcpy(out + used, s->json, s->length);
+    used += s->length;
+  }
+  out[used++] = ']';
+  out[used++] = '}';
+  out[used] = '\0';
+  return used;
 }
 
 // --------------------------------------------------- actuator command / pump --

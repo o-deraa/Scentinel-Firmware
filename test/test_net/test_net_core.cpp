@@ -247,6 +247,48 @@ void test_buffer_rejects_oversize_payload() {
   TEST_ASSERT_EQUAL_UINT8(0, b.count());
 }
 
+void test_buffer_at_indexes_from_oldest() {
+  SampleBuffer b(4);
+  b.push("a", 1);
+  b.push("b", 1);
+  b.push("c", 1);
+  b.pop();
+  TEST_ASSERT_EQUAL_STRING("b", b.at(0)->json);
+  TEST_ASSERT_EQUAL_STRING("c", b.at(1)->json);
+  TEST_ASSERT_NULL(b.at(2));
+}
+
+void test_batch_wraps_queued_samples_in_order() {
+  SampleBuffer b(4);
+  b.push("{\"seq\":1}", 9);
+  b.push("{\"seq\":2}", 9);
+  char out[256];
+  const size_t n = build_batch_json(out, sizeof(out), b, 2);
+  TEST_ASSERT_EQUAL_STRING("{\"samples\":[{\"seq\":1},{\"seq\":2}]}", out);
+  TEST_ASSERT_EQUAL_UINT32(strlen(out), n);
+}
+
+void test_batch_clamps_to_what_is_queued() {
+  SampleBuffer b(4);
+  b.push("{\"seq\":7}", 9);
+  char out[128];
+  build_batch_json(out, sizeof(out), b, 3);
+  TEST_ASSERT_EQUAL_STRING("{\"samples\":[{\"seq\":7}]}", out);
+}
+
+void test_batch_refuses_a_small_buffer() {
+  SampleBuffer b(4);
+  b.push("{\"seq\":1}", 9);
+  char out[16];
+  TEST_ASSERT_EQUAL_UINT32(0, build_batch_json(out, sizeof(out), b, 1));
+}
+
+void test_batch_of_empty_queue_is_zero() {
+  SampleBuffer b(4);
+  char out[64];
+  TEST_ASSERT_EQUAL_UINT32(0, build_batch_json(out, sizeof(out), b, 1));
+}
+
 void test_payload_carries_five_sensors_across_two_adcs() {
   // Real profile: six entries, mq138 disabled. The serializer must still emit
   // mq138_mv as null with status unverified, which is what the backend accepts.
@@ -399,6 +441,11 @@ int main(int, char**) {
   RUN_TEST(test_buffer_is_fifo_and_bounded);
   RUN_TEST(test_buffer_drops_oldest_when_full);
   RUN_TEST(test_buffer_rejects_oversize_payload);
+  RUN_TEST(test_buffer_at_indexes_from_oldest);
+  RUN_TEST(test_batch_wraps_queued_samples_in_order);
+  RUN_TEST(test_batch_clamps_to_what_is_queued);
+  RUN_TEST(test_batch_refuses_a_small_buffer);
+  RUN_TEST(test_batch_of_empty_queue_is_zero);
   RUN_TEST(test_payload_carries_five_sensors_across_two_adcs);
   RUN_TEST(test_parse_actuator_command_on_off_and_null);
   RUN_TEST(test_parse_actuator_command_rejects_alarm_and_malformed);
